@@ -1,0 +1,1 @@
+Core PDO Phar Reflection SPL SimpleXML Zend OPcache apcu bcmath calendar ctype curl date dom exif fileinfo filter ftp gd gettext gmp hash iconv igbinary intl json libxml mbstring msgpack mysqli mysqlnd openssl pcntl pcre pdo_mysql pdo_sqlite posix random readline redis session soap sockets sodium sqlite3 standard tokenizer xml xmlreader xmlwriter zip zlib

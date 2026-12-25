@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="410" height="182" viewBox="0 0 410 182" role="img">
+<title>CPU halaman depan</title><style>
+text{font:13px system-ui,-apple-system,"Segoe UI",sans-serif;fill:#191919}
+.judul{font-size:14px;font-weight:600}.angka{font-weight:600}.redup{fill:#666;font-size:12px}
+.alas{fill:#fff;stroke:#e7e7e7}
+.w1{fill:#257de0}.w2{fill:#f47230}.w3{fill:#00b894}.w4{fill:#f2a600}
+@media(prefers-color-scheme:dark){text{fill:#efefef}.redup{fill:#9c9c9c}.alas{fill:#0d1117;stroke:#303030}
+.w1{fill:#338ced}.w2{fill:#e76624}.w3{fill:#00a888}.w4{fill:#d28e05}}
+</style>
+<rect class="alas" x=".5" y=".5" width="409" height="181" rx="8"/>
+<text x="16" y="28" class="judul">CPU halaman depan</text><text x="394" y="28" class="redup" text-anchor="end">ms per permintaan</text>
+<circle class="w2" cx="21" cy="46" r="5"/><text x="32" y="50" class="redup">Paket ZTS</text><circle class="w1" cx="111.7" cy="46" r="5"/><text x="122.7" y="50" class="redup">azzuraphp-mesin</text><text x="16" y="76">Laravel 13</text><path class="w2" d="M16 83h25.9a4 4 0 0 1 4 4v2a4 4 0 0 1 -4 4h-25.9z"><title>Laravel 13, Paket ZTS: 37 ms per permintaan</title></path><text x="52.9" y="92.5" class="angka">37</text><path class="w1" d="M16 97h21.6a4 4 0 0 1 4 4v2a4 4 0 0 1 -4 4h-21.6z"><title>Laravel 13, azzuraphp-mesin: 32 ms per permintaan</title></path><text x="48.6" y="106.5" class="angka">32</text><text x="16" y="132">WordPress 7.2</text><path class="w2" d="M16 139h326a4 4 0 0 1 4 4v2a4 4 0 0 1 -4 4h-326z"><title>WordPress 7.2, Paket ZTS: 409 ms per permintaan</title></path><text x="353" y="148.5" class="angka">409</text><path class="w1" d="M16 153h287.2a4 4 0 0 1 4 4v2a4 4 0 0 1 -4 4h-287.2z"><title>WordPress 7.2, azzuraphp-mesin: 361 ms per permintaan</title></path><text x="314.2" y="162.5" class="angka">361</text>
+</svg>

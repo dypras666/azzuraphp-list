@@ -1,0 +1,1 @@
+apcu bcmath curl fileinfo ftp gd gettext gmp igbinary intl msgpack mysqli mysqlnd pdo pdo_mysql pdo_sqlite redis soap sqlite3 zip

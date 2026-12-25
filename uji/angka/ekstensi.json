@@ -1,0 +1,22 @@
+{
+  "intl": 472,
+  "curl": 384,
+  "redis": 292,
+  "mysqli": 112,
+  "soap": 88,
+  "pdo": 68,
+  "gd": 60,
+  "zip": 52,
+  "sqlite3": 32,
+  "pdo_mysql": 24,
+  "pdo_sqlite": 20,
+  "gmp": 20,
+  "ftp": 20,
+  "bcmath": 12,
+  "apcu": 12,
+  "msgpack": 8,
+  "mysqlnd": 4,
+  "gettext": 4,
+  "fileinfo": 4,
+  "igbinary": 0
+}

@@ -1,0 +1,1147 @@
+Tambalan resmi PCRE2 10.42 yang belum masuk ke PHP 8.3.38: pcre2-10.42..77ac30aefdd0ae0fda57ed62b8ee72d032b216ef
+di cabang release/pcre2-10.42, https://github.com/PCRE2Project/pcre2. Lisensinya sama dengan PCRE2 (BSD). Dipasang bangun/php.sh.
+
+--- a/ext/pcre/pcre2lib/pcre2_compile.c
++++ b/ext/pcre/pcre2lib/pcre2_compile.c
+@@ -5523,7 +5523,8 @@
+ 
+     if (meta < META_ASTERISK || meta > META_MINMAX_QUERY)
+       {
+-      if (OFLOW_MAX - *lengthptr < (PCRE2_SIZE)(code - orig_code))
++      if (*lengthptr > OFLOW_MAX ||
++          OFLOW_MAX - *lengthptr < (PCRE2_SIZE)(code - orig_code))
+         {
+         *errorcodeptr = ERR20;   /* Integer overflow */
+         return 0;
+@@ -6855,7 +6856,17 @@
+     case META_CALLOUT_STRING:
+     if (lengthptr != NULL)
+       {
+-      *lengthptr += pptr[3] + (1 + 4*LINK_SIZE);
++      /* The string length can be up to UINT32_MAX, so avoid wrapping either
++      the 32-bit sum or *lengthptr. */
++      if (*lengthptr > OFLOW_MAX - (1 + 4*LINK_SIZE) ||
++          (PCRE2_SIZE)pptr[3] > OFLOW_MAX - (1 + 4*LINK_SIZE) - *lengthptr)
++        {
++        *errorcodeptr = ERR20;
++        cb->erroroffset = 0;
++        return 0;
++        }
++
++      *lengthptr += (PCRE2_SIZE)pptr[3] + (1 + 4*LINK_SIZE);
+       pptr += 3;
+       SKIPOFFSET(pptr);
+       }
+@@ -7199,11 +7210,16 @@
+         always a bit pointless, since an assertion could be wrapped with a
+         repeated group to achieve the effect. General repetition is now
+         permitted, but if the maximum is unlimited it is set to one more than
+-        the minimum. */
++        the minimum. When the minimum is MAX_REPEAT_COUNT, one more would be
++        REPEAT_UNLIMITED, so the maximum is set equal to the minimum instead. An
++        assertion must never reach the unlimited repeat code below, which could
++        convert its opcode into a different kind of bracket. */
+ 
+         if (op_previous < OP_ONCE)    /* Assertion */
+           {
+-          if (repeat_max == REPEAT_UNLIMITED) repeat_max = repeat_min + 1;
++          if (repeat_max == REPEAT_UNLIMITED)
++            repeat_max = (repeat_min < MAX_REPEAT_COUNT)?
++              repeat_min + 1 : repeat_min;
+           }
+ 
+         /* The case of a zero minimum is special because of the need to stick
+@@ -7421,6 +7437,14 @@
+           PCRE2_UCHAR *ketcode = code - 1 - LINK_SIZE;
+           PCRE2_UCHAR *bracode = ketcode - GET(ketcode, 1);
+ 
++          /* LCOV_EXCL_START */
++          if (*bracode < OP_ONCE)
++            {
++            *errorcodeptr = ERR10;  /* Unlimited assertion repeat - internal error */
++            return 0;
++            }
++          /* LCOV_EXCL_STOP */
++
+           /* Convert possessive ONCE brackets to non-capturing */
+ 
+           if (*bracode == OP_ONCE && possessive_quantifier) *bracode = OP_BRA;
+@@ -8307,7 +8331,8 @@
+     *reqcuflagsptr = reqcuflags;
+     if (lengthptr != NULL)
+       {
+-      if (OFLOW_MAX - *lengthptr < length)
++      if (*lengthptr > MAX_PATTERN_SIZE ||
++          MAX_PATTERN_SIZE - *lengthptr < length)
+         {
+         *errorcodeptr = ERR20;
+         return 0;
+@@ -8330,6 +8355,19 @@
+     {
+     code = *codeptr + 1 + LINK_SIZE + skipunits;
+     length += 1 + LINK_SIZE;
++
++    /* Move the accumulated length into *lengthptr, providing the next call to
++    compile_branch with as much space in &length and &code as the first did. */
++
++    if (*lengthptr > MAX_PATTERN_SIZE ||
++        MAX_PATTERN_SIZE - *lengthptr < length)
++      {
++      *errorcodeptr = ERR20;
++      cb->erroroffset = 0;
++      return 0;
++      }
++    *lengthptr += length;
++    length = 0;
+     }
+   else
+     {
+@@ -10137,12 +10175,29 @@
+      (PCRE2_EXTRA_MATCH_WORD|PCRE2_EXTRA_MATCH_LINE)) != 0)
+   parsed_size_needed += 4;
+ 
++/* In a 32-bit environment, a large pattern can overflow the calculation. */
++
+ if ((options & PCRE2_AUTO_CALLOUT) != 0)
++  {
++  if (parsed_size_needed >= PCRE2_SIZE_MAX / 5)
++    {
++    *errorptr = ERR20;
++    goto EXIT;
++    }
+   parsed_size_needed = (parsed_size_needed + 1) * 5;
++  }
+ 
+ if (parsed_size_needed >= PARSED_PATTERN_DEFAULT_SIZE)
+   {
+-  uint32_t *heap_parsed_pattern = ccontext->memctl.malloc(
++  uint32_t *heap_parsed_pattern;
++
++  if (parsed_size_needed >= PCRE2_SIZE_MAX / sizeof(uint32_t))
++    {
++    *errorptr = ERR20;
++    goto EXIT;
++    }
++
++  heap_parsed_pattern = ccontext->memctl.malloc(
+     (parsed_size_needed + 1) * sizeof(uint32_t), ccontext->memctl.memory_data);
+   if (heap_parsed_pattern == NULL)
+     {
+@@ -10245,9 +10300,29 @@
+ possible because nowadays we limit the maximum value of cb.names_found and
+ cb.name_entry_size. */
+ 
+-re_blocksize = sizeof(pcre2_real_code) +
+-  CU2BYTES(length +
++re_blocksize = CU2BYTES(
+   (PCRE2_SIZE)cb.names_found * (PCRE2_SIZE)cb.name_entry_size);
++
++if (length > BYTES2CU(PCRE2_SIZE_MAX - re_blocksize))
++  {
++  /* Given the current value of 2^30 for MAX_PATTERN_SIZE, this block is only
++  reachable when both PCRE2_CODE_UNIT_WIDTH >= 16 and sizeof(size_t) is
++  32 bits. */
++  errorcode = ERR20;
++  cb.erroroffset = 0;
++  goto HAD_CB_ERROR;
++  }
++
++re_blocksize += CU2BYTES(length);
++
++if (sizeof(pcre2_real_code) > PCRE2_SIZE_MAX - re_blocksize)
++  {
++  errorcode = ERR20;
++  cb.erroroffset = 0;
++  goto HAD_CB_ERROR;
++  }
++
++re_blocksize += sizeof(pcre2_real_code);
+ re = (pcre2_real_code *)
+   ccontext->memctl.malloc(re_blocksize, ccontext->memctl.memory_data);
+ if (re == NULL)
+--- a/ext/pcre/pcre2lib/pcre2_convert.c
++++ b/ext/pcre/pcre2lib/pcre2_convert.c
+@@ -1142,9 +1142,12 @@
+   /* Allocate memory for the buffer, with hidden space for an allocator at
+   the start. The next time round the loop runs the conversion for real. */
+ 
+-  allocated = PRIV(memctl_malloc)(sizeof(pcre2_memctl) +
+-    (*bufflenptr + 1)*PCRE2_CODE_UNIT_WIDTH, (pcre2_memctl *)ccontext);
+-  if (allocated == NULL) return PCRE2_ERROR_NOMEMORY;
++  if (*bufflenptr > ((PCRE2_SIZE_MAX - sizeof(pcre2_memctl)) /
++        CU2BYTES(1)) - 1 ||
++      (allocated = PRIV(memctl_malloc)(sizeof(pcre2_memctl) +
++        CU2BYTES(*bufflenptr + 1),
++        (pcre2_memctl *)ccontext)) == NULL)
++    return PCRE2_ERROR_NOMEMORY;
+   *buffptr = (PCRE2_UCHAR *)(((char *)allocated) + sizeof(pcre2_memctl));
+ 
+   use_buffer = *buffptr;
+--- a/ext/pcre/pcre2lib/pcre2_dfa_match.c
++++ b/ext/pcre/pcre2lib/pcre2_dfa_match.c
+@@ -79,6 +79,7 @@
+ #define NLBLOCK mb             /* Block containing newline information */
+ #define PSSTART start_subject  /* Field containing processed string start */
+ #define PSEND   end_subject    /* Field containing processed string end */
++#define PSCHECK check_subject  /* Field containing UTF-checked string start */
+ 
+ #include "pcre2_internal.h"
+ 
+@@ -346,7 +347,10 @@
+   extracode         extra code offset when called from condition
+   lengthptr         where to return the callout length
+ 
+-Returns:            the return from the callout
++Returns:            the return from the callout if it is not negative,
++                    PCRE2_ERROR_CALLOUT if it is negative (the value is saved
++                      in the match block, and is returned to the caller
++                      by pcre2_dfa_match()), or 0 if there is no callout
+ */
+ 
+ static int
+@@ -354,6 +358,7 @@
+   PCRE2_SPTR ptr, dfa_match_block *mb, PCRE2_SIZE extracode,
+   PCRE2_SIZE *lengthptr)
+ {
++int rc;
+ pcre2_callout_block *cb = mb->cb;
+ 
+ *lengthptr = (code[extracode] == OP_CALLOUT)?
+@@ -386,7 +391,13 @@
+   cb->callout_string_length = *lengthptr - (1 + 4*LINK_SIZE) - 2;
+   }
+ 
+-return (mb->callout)(cb, mb->callout_data);
++rc = (mb->callout)(cb, mb->callout_data);
++if (rc < 0)
++  {
++  mb->callout_rc = rc;
++  return PCRE2_ERROR_CALLOUT;
++  }
++return rc;
+ }
+ 
+ 
+@@ -397,8 +408,8 @@
+ 
+ /* This function is called when internal_dfa_match() is about to be called
+ recursively and there is insufficient working space left in the current
+-workspace block. If there's an existing next block, use it; otherwise get a new
+-block unless the heap limit is reached.
++workspace block. If there's a sufficiently large next block, use it; get a new
++block unless the heap limit is (or has been) reached.
+ 
+ Arguments:
+   rwsptr     pointer to block pointer (updated)
+@@ -414,9 +425,17 @@
+ {
+ RWS_anchor *rws = *rwsptr;
+ RWS_anchor *new;
++uint32_t requested;
++
++requested = RWS_RSIZE + ovecsize + RWS_ANCHOR_SIZE;
+ 
+ if (rws->next != NULL)
+   {
++  /* Although the initial block is large, and subsequent ones try to double, the
++  heap limit may cause the last one to be smaller; in this case, we have already
++  hit the heap limit and allocating a larger block will not be possible. */
++  if (rws->next->size < requested)
++    return PCRE2_ERROR_HEAPLIMIT;
+   new = rws->next;
+   }
+ 
+@@ -426,14 +445,30 @@
+ 
+ else
+   {
+-  uint32_t newsize = (rws->size >= UINT32_MAX/2)? UINT32_MAX/2 : rws->size * 2;
++  uint32_t newsize = (rws->size >= (UINT32_MAX/sizeof(int))/2)?
++    UINT32_MAX/sizeof(int) : rws->size * 2;
+   uint32_t newsizeK = newsize/(1024/sizeof(int));
+ 
+-  if (newsizeK + mb->heap_used > mb->heap_limit)
+-    newsizeK = (uint32_t)(mb->heap_limit - mb->heap_used);
+-  newsize = newsizeK*(1024/sizeof(int));
++  /* Clamp the allocation to the remaining heap allowance with care for overflows */
++
++  if (mb->heap_used >= mb->heap_limit)
++    {
++    newsize = 0;
++    newsizeK = 0;
++    }
++  else
++    {
++    PCRE2_SIZE availableK = mb->heap_limit - mb->heap_used;
++    /* newsize always capped at UINT32_MAX/sizeof(int), so newsizeK also capped;
++    and - if availableK is smaller - then multiplication to form newsize is safe */
++    if (newsizeK > availableK)
++      {
++      newsize = (uint32_t)(availableK*(1024/sizeof(int)));
++      newsizeK = availableK;
++      }
++    }
+ 
+-  if (newsize < RWS_RSIZE + ovecsize + RWS_ANCHOR_SIZE)
++  if (newsize < requested)
+     return PCRE2_ERROR_HEAPLIMIT;
+   new = mb->memctl.malloc(newsize*sizeof(int), mb->memctl.memory_data);
+   if (new == NULL) return PCRE2_ERROR_NOMEMORY;
+@@ -596,7 +631,9 @@
+   while (*end_code == OP_ALT);
+ 
+   /* If we can't go back the amount required for the longest lookbehind
+-  pattern, go back as far as we can; some alternatives may still be viable. */
++  pattern, go back as far as we can; some alternatives may still be viable.
++  In UTF mode, characters before check_subject have not been UTF-checked, so
++  we cannot go back past it. */
+ 
+ #ifdef SUPPORT_UNICODE
+   /* In character mode we have to step back character by character */
+@@ -605,9 +642,9 @@
+     {
+     for (gone_back = 0; gone_back < max_back; gone_back++)
+       {
+-      if (current_subject <= start_subject) break;
++      if (current_subject <= mb->check_subject) break;
+       current_subject--;
+-      ACROSSCHAR(current_subject > start_subject, current_subject,
++      ACROSSCHAR(current_subject > mb->check_subject, current_subject,
+         current_subject--);
+       }
+     }
+@@ -1103,7 +1140,9 @@
+         {
+         int left_word, right_word;
+ 
+-        if (ptr > start_subject)
++        /* Characters before check_subject have not been UTF-checked. */
++
++        if (ptr > mb->check_subject)
+           {
+           PCRE2_SPTR temp = ptr - 1;
+           if (temp < mb->start_used_ptr) mb->start_used_ptr = temp;
+@@ -1560,7 +1599,7 @@
+           active_count--;           /* Remove non-match possibility */
+           next_active_state--;
+           }
+-        (void)PRIV(extuni)(c, ptr + clen, mb->start_subject, end_subject, utf,
++        (void)PRIV(extuni)(c, ptr + clen, mb->check_subject, end_subject, utf,
+           &ncount);
+         count++;
+         ADD_NEW_DATA(-state_offset, count, ncount);
+@@ -1825,7 +1864,7 @@
+           active_count--;           /* Remove non-match possibility */
+           next_active_state--;
+           }
+-        (void)PRIV(extuni)(c, ptr + clen, mb->start_subject, end_subject, utf,
++        (void)PRIV(extuni)(c, ptr + clen, mb->check_subject, end_subject, utf,
+           &ncount);
+         ADD_NEW_DATA(-(state_offset + count), 0, ncount);
+         }
+@@ -2101,7 +2140,7 @@
+           active_count--;           /* Remove non-match possibility */
+           next_active_state--;
+           }
+-        nptr = PRIV(extuni)(c, ptr + clen, mb->start_subject, end_subject, utf,
++        nptr = PRIV(extuni)(c, ptr + clen, mb->check_subject, end_subject, utf,
+           &ncount);
+         if (nptr >= end_subject && (mb->moptions & PCRE2_PARTIAL_HARD) != 0)
+             reset_could_continue = TRUE;
+@@ -2280,7 +2319,7 @@
+       if (clen > 0)
+         {
+         int ncount = 0;
+-        PCRE2_SPTR nptr = PRIV(extuni)(c, ptr + clen, mb->start_subject,
++        PCRE2_SPTR nptr = PRIV(extuni)(c, ptr + clen, mb->check_subject,
+           end_subject, utf, &ncount);
+         if (nptr >= end_subject && (mb->moptions & PCRE2_PARTIAL_HARD) != 0)
+             reset_could_continue = TRUE;
+@@ -3428,9 +3467,10 @@
+ bumpalong_limit = end_subject;
+ 
+ /* Initialize and set up the fixed fields in the callout block, with a pointer
+-in the match block. */
++in the match block, which also saves a negative callout return. */
+ 
+ mb->cb = &cb;
++mb->callout_rc = 0;
+ cb.version = 2;
+ cb.subject = subject;
+ cb.subject_length = (PCRE2_SIZE)(end_subject - subject);
+@@ -3480,6 +3520,7 @@
+   re->name_count * re->name_entry_size;
+ mb->tables = re->tables;
+ mb->start_subject = subject;
++mb->check_subject = subject;
+ mb->end_subject = end_subject;
+ mb->start_offset = start_offset;
+ mb->allowemptypartial = (re->max_lookbehind > 0) ||
+@@ -3573,6 +3614,7 @@
+     match_data->startchar += (PCRE2_SIZE)(check_subject - subject);
+     return match_data->rc;
+     }
++  mb->check_subject = check_subject;
+   }
+ #endif  /* SUPPORT_UNICODE */
+ 
+@@ -4054,6 +4096,14 @@
+   mb->memctl.free(next, mb->memctl.memory_data);
+   }
+ 
++/* PCRE2_ERROR_CALLOUT is returned internally when a callout returns a negative
++value, which is saved in the match block and is returned instead. */
++
++if (rc == PCRE2_ERROR_CALLOUT)
++  {
++  rc = mb->callout_rc;
++  match_data->rc = rc;
++  }
+ return rc;
+ }
+ 
+--- a/ext/pcre/pcre2lib/pcre2_extuni.c
++++ b/ext/pcre/pcre2lib/pcre2_extuni.c
+@@ -57,12 +57,12 @@
+ 
+ #ifndef SUPPORT_UNICODE
+ PCRE2_SPTR
+-PRIV(extuni)(uint32_t c, PCRE2_SPTR eptr, PCRE2_SPTR start_subject,
++PRIV(extuni)(uint32_t c, PCRE2_SPTR eptr, PCRE2_SPTR check_subject,
+   PCRE2_SPTR end_subject, BOOL utf, int *xcount)
+ {
+ (void)c;
+ (void)eptr;
+-(void)start_subject;
++(void)check_subject;
+ (void)end_subject;
+ (void)utf;
+ (void)xcount;
+@@ -79,7 +79,7 @@
+ Arguments:
+   c              the first character
+   eptr           pointer to next character
+-  start_subject  pointer to start of subject
++  check_subject  pointer to start of validated subject
+   end_subject    pointer to end of subject
+   utf            TRUE if in UTF mode
+   xcount         pointer to count of additional characters,
+@@ -89,7 +89,7 @@
+ */
+ 
+ PCRE2_SPTR
+-PRIV(extuni)(uint32_t c, PCRE2_SPTR eptr, PCRE2_SPTR start_subject,
++PRIV(extuni)(uint32_t c, PCRE2_SPTR eptr, PCRE2_SPTR check_subject,
+   PCRE2_SPTR end_subject, BOOL utf, int *xcount)
+ {
+ int lgb = UCD_GRAPHBREAK(c);
+@@ -113,7 +113,7 @@
+ 
+     /* bptr is pointing to the left-hand character */
+ 
+-    while (bptr > start_subject)
++    while (bptr > check_subject)
+       {
+       bptr--;
+       if (utf)
+--- a/ext/pcre/pcre2lib/pcre2_internal.h
++++ b/ext/pcre/pcre2lib/pcre2_internal.h
+@@ -467,7 +467,10 @@
+ "any" and "anycrlf" at present). The following macros are used to package up
+ testing for newlines. NLBLOCK, PSSTART, and PSEND are defined in the various
+ modules to indicate in which datablock the parameters exist, and what the
+-start/end of string field names are. */
++start/end of string field names are. Modules that use WAS_NEWLINE also define
++PSCHECK, the start of the UTF-checked part of the string. A newline other than a
++fixed one may be a multi-code-unit character, so WAS_NEWLINE does not look for
++one before PSCHECK. */
+ 
+ #define NLTYPE_FIXED    0     /* Newline is a fixed length string */
+ #define NLTYPE_ANY      1     /* Newline is any Unicode line ending */
+@@ -491,8 +494,8 @@
+ 
+ #define WAS_NEWLINE(p) \
+   ((NLBLOCK->nltype != NLTYPE_FIXED)? \
+-    ((p) > NLBLOCK->PSSTART && \
+-     PRIV(was_newline)((p), NLBLOCK->nltype, NLBLOCK->PSSTART, \
++    ((p) > NLBLOCK->PSCHECK && \
++     PRIV(was_newline)((p), NLBLOCK->nltype, NLBLOCK->PSCHECK, \
+        &(NLBLOCK->nllen), utf)) \
+     : \
+     ((p) >= NLBLOCK->PSSTART + NLBLOCK->nllen && \
+@@ -1990,6 +1993,7 @@
+ #define _pcre2_is_newline            PCRE2_SUFFIX(_pcre2_is_newline_)
+ #define _pcre2_jit_free_rodata       PCRE2_SUFFIX(_pcre2_jit_free_rodata_)
+ #define _pcre2_jit_free              PCRE2_SUFFIX(_pcre2_jit_free_)
++#define _pcre2_jit_check_exec        PCRE2_SUFFIX(_pcre2_jit_check_exec_)
+ #define _pcre2_jit_get_size          PCRE2_SUFFIX(_pcre2_jit_get_size_)
+ #define _pcre2_jit_get_target        PCRE2_SUFFIX(_pcre2_jit_get_target_)
+ #define _pcre2_memctl_malloc         PCRE2_SUFFIX(_pcre2_memctl_malloc_)
+@@ -2017,6 +2021,7 @@
+                       uint32_t *, BOOL);
+ extern void         _pcre2_jit_free_rodata(void *, void *);
+ extern void         _pcre2_jit_free(void *, pcre2_memctl *);
++extern BOOL         _pcre2_jit_check_exec(void *, uint32_t);
+ extern size_t       _pcre2_jit_get_size(void *);
+ const char *        _pcre2_jit_get_target(void);
+ extern void *       _pcre2_memctl_malloc(size_t, pcre2_memctl *);
+--- a/ext/pcre/pcre2lib/pcre2_intmodedep.h
++++ b/ext/pcre/pcre2lib/pcre2_intmodedep.h
+@@ -858,7 +858,7 @@
+ 
+ typedef struct match_block {
+   pcre2_memctl memctl;            /* For general use */
+-  PCRE2_SIZE heap_limit;          /* As it says */
++  uint32_t heap_limit;            /* As it says */
+   uint32_t match_limit;           /* As it says */
+   uint32_t match_limit_depth;     /* As it says */
+   uint32_t match_call_count;      /* Number of times a new frame is created */
+@@ -897,6 +897,7 @@
+   pcre2_callout_block *cb;        /* Points to a callout block */
+   void  *callout_data;            /* To pass back to callouts */
+   int (*callout)(pcre2_callout_block *,void *);  /* Callout function or NULL */
++  int callout_rc;                 /* Negative return from a callout */
+ } match_block;
+ 
+ /* A similar structure is used for the same purpose by the DFA matching
+@@ -906,12 +907,13 @@
+   pcre2_memctl memctl;            /* For general use */
+   PCRE2_SPTR start_code;          /* Start of the compiled pattern */
+   PCRE2_SPTR start_subject ;      /* Start of the subject string */
++  PCRE2_SPTR check_subject;       /* Where UTF-checked from */
+   PCRE2_SPTR end_subject;         /* End of subject string */
+   PCRE2_SPTR start_used_ptr;      /* Earliest consulted character */
+   PCRE2_SPTR last_used_ptr;       /* Latest consulted character */
+   const uint8_t *tables;          /* Character tables */
+   PCRE2_SIZE start_offset;        /* The start offset value */
+-  PCRE2_SIZE heap_limit;          /* As it says */
++  uint32_t heap_limit;            /* As it says */
+   PCRE2_SIZE heap_used;           /* As it says */
+   uint32_t match_limit;           /* As it says */
+   uint32_t match_limit_depth;     /* As it says */
+@@ -926,6 +928,7 @@
+   pcre2_callout_block *cb;        /* Points to a callout block */
+   void *callout_data;             /* To pass back to callouts */
+   int (*callout)(pcre2_callout_block *,void *);  /* Callout function or NULL */
++  int callout_rc;                 /* Negative return from a callout */
+   dfa_recursion_info *recursive;  /* Linked list of recursion data */
+ } dfa_match_block;
+ 
+--- a/ext/pcre/pcre2lib/pcre2_jit_compile.c
++++ b/ext/pcre/pcre2lib/pcre2_jit_compile.c
+@@ -97,7 +97,7 @@
+ 
+ /* Growth rate for stack allocated by the OS. Should be the multiply
+ of page size. */
+-#define STACK_GROWTH_RATE 8192
++#define STACK_GROWTH_RATE (sljit_sw)8192
+ 
+ /* Enable to check that the allocation could destroy temporaries. */
+ #if defined SLJIT_DEBUG && SLJIT_DEBUG
+@@ -438,6 +438,8 @@
+   BOOL local_quit_available;
+   /* Currently in a positive assertion. */
+   BOOL in_positive_assertion;
++  /* More than STACK_GROWTH_RATE / 2 stack memory is allocated. */
++  BOOL large_stack_allocation;
+   /* Newline control. */
+   int nltype;
+   sljit_u32 nlmax;
+@@ -1835,6 +1837,7 @@
+     bracketlen = 1 + LINK_SIZE + IMM2_SIZE;
+     break;
+ 
++    case OP_SKIPZERO:
+     case OP_BRAZERO:
+     case OP_BRAMINZERO:
+     case OP_BRAPOSZERO:
+@@ -3144,6 +3147,8 @@
+ DEFINE_COMPILER;
+ 
+ SLJIT_ASSERT(size > 0);
++if (size > (STACK_GROWTH_RATE / (SSIZE_OF(sw) * 2)))
++  common->large_stack_allocation = TRUE;
+ OP2(SLJIT_SUB, STACK_TOP, 0, STACK_TOP, 0, SLJIT_IMM, size * SSIZE_OF(sw));
+ #ifdef DESTROY_REGISTERS
+ OP1(SLJIT_MOV, TMP1, 0, SLJIT_IMM, 12345);
+@@ -5440,7 +5445,7 @@
+ static int scan_prefix(compiler_common *common, PCRE2_SPTR cc, fast_forward_char_data *chars, int max_chars, sljit_u32 *rec_count)
+ {
+ /* Recursive function, which scans prefix literals. */
+-BOOL last, any, class, caseless;
++BOOL last, any, class, caseless, accept_above;
+ int len, repeat, len_save, consumed = 0;
+ sljit_u32 chr; /* Any unicode character. */
+ sljit_u8 *bytes, *bytes_end, byte;
+@@ -5683,6 +5688,14 @@
+   if (class)
+     {
+     bytes = (sljit_u8*) (cc + 1);
++    /* The bitmap covers the first 256 code units. Whatever it says about 255,
++    a negated class accepts every code unit above them and a positive class
++    none, and the 8-bit library has none to accept. */
++#if PCRE2_CODE_UNIT_WIDTH != 8
++    accept_above = (*cc == OP_NCLASS);
++#else
++    accept_above = FALSE;
++#endif
+     cc += 1 + 32 / sizeof(PCRE2_UCHAR);
+ 
+     switch (*cc)
+@@ -5715,7 +5728,7 @@
+ 
+     do
+       {
+-      if (bytes[31] & 0x80)
++      if (accept_above)
+         chars->count = 255;
+       else if (chars->count != 255)
+         {
+@@ -14193,7 +14206,20 @@
+ 
+ OP1(SLJIT_MOV, SLJIT_MEM1(SLJIT_SP), LOCALS1, STR_PTR, 0);
+ OP1(SLJIT_MOV, SLJIT_R0, 0, ARGUMENTS, 0);
+-OP2(SLJIT_SUB, SLJIT_R1, 0, STACK_LIMIT, 0, SLJIT_IMM, STACK_GROWTH_RATE);
++if (common->large_stack_allocation)
++  {
++  SLJIT_COMPILE_ASSERT((STACK_GROWTH_RATE & (STACK_GROWTH_RATE - 1)) == 0, stack_growth_must_be_power_of_2);
++  // Negative difference. The positive difference would also use the same amount
++  // of operations, but the last subtraction emits several instructions on x86.
++  OP2(SLJIT_SUB, SLJIT_R1, 0, STACK_TOP, 0, STACK_LIMIT, 0);
++  // Minimum extra space after allocation.
++  OP2(SLJIT_SUB, SLJIT_R1, 0, SLJIT_R1, 0, SLJIT_IMM, (STACK_GROWTH_RATE / 2));
++  // Rounds down negative numbers.
++  OP2(SLJIT_AND, SLJIT_R1, 0, SLJIT_R1, 0, SLJIT_IMM, ~(STACK_GROWTH_RATE - 1));
++  OP2(SLJIT_ADD, SLJIT_R1, 0, SLJIT_R1, 0, STACK_LIMIT, 0);
++  }
++else
++  OP2(SLJIT_SUB, SLJIT_R1, 0, STACK_LIMIT, 0, SLJIT_IMM, STACK_GROWTH_RATE);
+ OP1(SLJIT_MOV, SLJIT_R0, 0, SLJIT_MEM1(SLJIT_R0), SLJIT_OFFSETOF(jit_arguments, stack));
+ OP1(SLJIT_MOV, STACK_LIMIT, 0, TMP2, 0);
+ 
+--- a/ext/pcre/pcre2lib/pcre2_jit_match.c
++++ b/ext/pcre/pcre2lib/pcre2_jit_match.c
+@@ -112,6 +112,7 @@
+ int rc;
+ int index = 0;
+ 
++/* The same check is performed by jit_check_exec(). */
+ if ((options & PCRE2_PARTIAL_HARD) != 0)
+   index = 2;
+ else if ((options & PCRE2_PARTIAL_SOFT) != 0)
+@@ -120,6 +121,16 @@
+ if (functions == NULL || functions->executable_funcs[index] == NULL)
+   return PCRE2_ERROR_JIT_BADOPTION;
+ 
++/* If the match data block was previously used with PCRE2_COPY_MATCHED_SUBJECT,
++free the memory that was obtained. */
++
++if ((match_data->flags & PCRE2_MD_COPIED_SUBJECT) != 0)
++  {
++  match_data->memctl.free((void *)match_data->subject,
++    match_data->memctl.memory_data);
++  match_data->flags &= ~PCRE2_MD_COPIED_SUBJECT;
++  }
++
+ /* Sanity checks should be handled by pcre2_match. */
+ arguments.str = subject + start_offset;
+ arguments.begin = subject;
+--- a/ext/pcre/pcre2lib/pcre2_jit_misc.c
++++ b/ext/pcre/pcre2lib/pcre2_jit_misc.c
+@@ -215,6 +215,32 @@
+ 
+ 
+ /*************************************************
++*          Checks function compilation           *
++*************************************************/
++
++BOOL
++PRIV(jit_check_exec)(void *executable_jit, uint32_t options)
++{
++#ifndef SUPPORT_JIT
++(void)executable_jit;
++(void)options;
++return FALSE;
++#else  /* SUPPORT_JIT */
++/* The same check is performed at the beginning of pcre2_jit_match(). */
++executable_functions *functions = (executable_functions *)executable_jit;
++int index = 0;
++
++if ((options & PCRE2_PARTIAL_HARD) != 0)
++  index = 2;
++else if ((options & PCRE2_PARTIAL_SOFT) != 0)
++  index = 1;
++
++return functions->executable_funcs[index] != NULL;
++#endif
++}
++
++
++/*************************************************
+ *              Get size of JIT code              *
+ *************************************************/
+ 
+--- a/ext/pcre/pcre2lib/pcre2_match.c
++++ b/ext/pcre/pcre2lib/pcre2_match.c
+@@ -59,6 +59,7 @@
+ #define NLBLOCK mb              /* Block containing newline information */
+ #define PSSTART start_subject   /* Field containing processed string start */
+ #define PSEND   end_subject     /* Field containing processed string end */
++#define PSCHECK check_subject   /* Field containing UTF-checked string start */
+ 
+ #include "pcre2_internal.h"
+ 
+@@ -255,12 +256,18 @@
+ OP_CALLOUT_STR. A callout block is allocated in pcre2_match() and initialized
+ with fixed values.
+ 
++A negative return from the callout is saved in the match block, and
++PCRE2_ERROR_CALLOUT is returned instead, so that it cannot be confused with
++any of the internal codes. The top level of pcre2_match() returns the saved
++value to the caller.
++
+ Arguments:
+   F          points to the current backtracking frame
+   mb         points to the match block
+   lengthptr  where to return the length of the callout item
+ 
+-Returns:     the return from the callout
++Returns:     the return from the callout if it is not negative,
++             PCRE2_ERROR_CALLOUT if it is negative,
+              or 0 if no callout function exists
+ */
+ 
+@@ -325,6 +332,11 @@
+ callout_ovector[0] = save0;
+ callout_ovector[1] = save1;
+ cb->callout_flags = 0;
++if (rc < 0)
++  {
++  mb->callout_rc = rc;
++  return PCRE2_ERROR_CALLOUT;
++  }
+ return rc;
+ }
+ 
+@@ -597,7 +609,6 @@
+ 
+ heapframe *frames_top;  /* End of frames vector */
+ heapframe *assert_accept_frame = NULL;  /* For passing back a frame with captures */
+-PCRE2_SIZE heapframes_size;   /* Usable size of frames vector */
+ PCRE2_SIZE frame_copy_size;   /* Amount to copy when creating a new frame */
+ 
+ /* Local variables that do not need to be preserved over calls to RRMATCH(). */
+@@ -635,13 +646,10 @@
+ 
+ frame_copy_size = frame_size - offsetof(heapframe, eptr);
+ 
+-/* Set up the first frame and the end of the frames vector. We set the local
+-heapframes_size to the usuable amount of the vector, that is, a whole number of
+-frames. */
++/* Set up the first frame and the end of the frames vector. */
+ 
+ F = match_data->heapframes;
+-heapframes_size = (match_data->heapframes_size / frame_size) * frame_size;
+-frames_top = (heapframe *)((char *)F + heapframes_size);
++frames_top = (heapframe *)((char *)F + match_data->heapframes_size);
+ 
+ Frdepth = 0;                        /* "Recursion" depth */
+ Fcapture_last = 0;                  /* Number of most recent capture */
+@@ -662,31 +670,50 @@
+ doubling the size, but constrained by the heap limit (which is in KiB). */
+ 
+ N = (heapframe *)((char *)F + frame_size);
+-if (N >= frames_top)
++if ((heapframe *)((char *)N + frame_size) >= frames_top)
+   {
+   heapframe *new;
+-  PCRE2_SIZE newsize = match_data->heapframes_size * 2;
++  PCRE2_SIZE newsize;
++  PCRE2_SIZE usedsize = (char *)N - (char *)(match_data->heapframes);
+ 
+-  if (newsize > mb->heap_limit)
++  if (match_data->heapframes_size >= PCRE2_SIZE_MAX / 2)
+     {
+-    PCRE2_SIZE maxsize = (mb->heap_limit/frame_size) * frame_size;
+-    if (match_data->heapframes_size >= maxsize) return PCRE2_ERROR_HEAPLIMIT;
+-    newsize = maxsize;
++    if (match_data->heapframes_size == PCRE2_SIZE_MAX - 1)
++      return PCRE2_ERROR_NOMEMORY;
++    newsize = PCRE2_SIZE_MAX - 1;
+     }
++  else
++    newsize = match_data->heapframes_size * 2;
+ 
++  if (newsize / 1024 >= mb->heap_limit)
++    {
++    PCRE2_SIZE old_size = match_data->heapframes_size / 1024;
++    if (mb->heap_limit <= old_size)
++      return PCRE2_ERROR_HEAPLIMIT;
++    else
++      {
++      PCRE2_SIZE max_delta = 1024 * (mb->heap_limit - old_size);
++      int over_bytes = match_data->heapframes_size % 1024;
++      if (over_bytes) max_delta -= (1024 - over_bytes);
++      newsize = match_data->heapframes_size + max_delta;
++      }
++    }
++
++  /* With a heap limit set, the permitted additional size may not be enough for
++  another frame, so do a final check. */
++
++  if (newsize - usedsize < frame_size) return PCRE2_ERROR_HEAPLIMIT;
+   new = match_data->memctl.malloc(newsize, match_data->memctl.memory_data);
+   if (new == NULL) return PCRE2_ERROR_NOMEMORY;
+-  memcpy(new, match_data->heapframes, heapframes_size);
++  memcpy(new, match_data->heapframes, usedsize);
+ 
+-  F = (heapframe *)((char *)new + ((char *)F - (char *)match_data->heapframes));
+-  N = (heapframe *)((char *)F + frame_size);
++  N = (heapframe *)((char *)new + usedsize);
++  F = (heapframe *)((char *)N - frame_size);
+ 
+   match_data->memctl.free(match_data->heapframes, match_data->memctl.memory_data);
+   match_data->heapframes = new;
+   match_data->heapframes_size = newsize;
+-
+-  heapframes_size = (newsize / frame_size) * frame_size;
+-  frames_top = (heapframe *)((char *)new + heapframes_size);
++  frames_top = (heapframe *)((char *)new + newsize);
+   }
+ 
+ #ifdef DEBUG_SHOW_RMATCH
+@@ -2564,7 +2591,7 @@
+     else
+       {
+       GETCHARINCTEST(fc, Feptr);
+-      Feptr = PRIV(extuni)(fc, Feptr, mb->start_subject, mb->end_subject, utf,
++      Feptr = PRIV(extuni)(fc, Feptr, mb->check_subject, mb->end_subject, utf,
+         NULL);
+       }
+     CHECK_PARTIAL();
+@@ -2917,7 +2944,7 @@
+           else
+             {
+             GETCHARINCTEST(fc, Feptr);
+-            Feptr = PRIV(extuni)(fc, Feptr, mb->start_subject,
++            Feptr = PRIV(extuni)(fc, Feptr, mb->check_subject,
+               mb->end_subject, utf, NULL);
+             }
+           CHECK_PARTIAL();
+@@ -3739,7 +3766,7 @@
+           else
+             {
+             GETCHARINCTEST(fc, Feptr);
+-            Feptr = PRIV(extuni)(fc, Feptr, mb->start_subject, mb->end_subject,
++            Feptr = PRIV(extuni)(fc, Feptr, mb->check_subject, mb->end_subject,
+               utf, NULL);
+             }
+           CHECK_PARTIAL();
+@@ -4320,7 +4347,7 @@
+           else
+             {
+             GETCHARINCTEST(fc, Feptr);
+-            Feptr = PRIV(extuni)(fc, Feptr, mb->start_subject, mb->end_subject,
++            Feptr = PRIV(extuni)(fc, Feptr, mb->check_subject, mb->end_subject,
+               utf, NULL);
+             }
+           CHECK_PARTIAL();
+@@ -6341,10 +6368,6 @@
+ PCRE2_SPTR start_partial;
+ PCRE2_SPTR match_partial;
+ 
+-#ifdef SUPPORT_JIT
+-BOOL use_jit;
+-#endif
+-
+ /* This flag is needed even when Unicode is not supported for convenience
+ (it is used by the IS_NEWLINE macro). */
+ 
+@@ -6354,9 +6377,6 @@
+ BOOL ucp = FALSE;
+ BOOL allow_invalid;
+ uint32_t fragment_options = 0;
+-#ifdef SUPPORT_JIT
+-BOOL jit_checked_utf = FALSE;
+-#endif
+ #endif  /* SUPPORT_UNICODE */
+ 
+ PCRE2_SIZE frame_size;
+@@ -6417,15 +6437,6 @@
+ #undef FF
+ #undef OO
+ 
+-/* If the pattern was successfully studied with JIT support, we will run the
+-JIT executable instead of the rest of this function. Most options must be set
+-at compile time for the JIT code to be usable. */
+-
+-#ifdef SUPPORT_JIT
+-use_jit = (re->executable_jit != NULL &&
+-          (options & ~PUBLIC_JIT_MATCH_OPTIONS) == 0);
+-#endif
+-
+ /* Initialize UTF/UCP parameters. */
+ 
+ #ifdef SUPPORT_UNICODE
+@@ -6471,16 +6482,22 @@
+ 
+ /* ============================= JIT matching ============================== */
+ 
+-/* Prepare for JIT matching. Check a UTF string for validity unless no check is
+-requested or invalid UTF can be handled. We check only the portion of the
+-subject that might be be inspected during matching - from the offset minus the
+-maximum lookbehind to the given length. This saves time when a small part of a
+-large subject is being matched by the use of a starting offset. Note that the
+-maximum lookbehind is a number of characters, not code units. */
++/* If the pattern was successfully studied with JIT support, we will run the
++JIT executable instead of the rest of this function. Most options must be set
++at compile time for the JIT code to be usable. */
+ 
+ #ifdef SUPPORT_JIT
+-if (use_jit)
++if (re->executable_jit != NULL &&
++    (options & ~PUBLIC_JIT_MATCH_OPTIONS) == 0 &&
++    PRIV(jit_check_exec)(re->executable_jit, options))
+   {
++  /* Prepare for JIT matching. Check a UTF string for validity unless no check
++  is requested or invalid UTF can be handled. We check only the portion of the
++  subject that might be be inspected during matching - from the offset minus
++  the maximum lookbehind to the given length. This saves time when a small part
++  of a large subject is being matched by the use of a starting offset. Note that
++  the maximum lookbehind is a number of characters, not code units. */
++
+ #ifdef SUPPORT_UNICODE
+   if (utf && (options & PCRE2_NO_UTF_CHECK) == 0 && !allow_invalid)
+     {
+@@ -6540,16 +6557,12 @@
+       match_data->startchar += start_match - subject;
+       return match_data->rc;
+       }
+-    jit_checked_utf = TRUE;
+     }
+ #endif  /* SUPPORT_UNICODE */
+ 
+-  /* If JIT returns BADOPTION, which means that the selected complete or
+-  partial matching mode was not compiled, fall through to the interpreter. */
+-
+   rc = pcre2_jit_match(code, subject, length, start_offset, options,
+     match_data, mcontext);
+-  if (rc != PCRE2_ERROR_JIT_BADOPTION)
++
+     {
+     if (rc >= 0 && (options & PCRE2_COPY_MATCHED_SUBJECT) != 0)
+       {
+@@ -6574,12 +6587,8 @@
+ 
+ mb->check_subject = subject;
+ 
+-/* If a UTF subject string was not checked for validity in the JIT code above,
+-check it here, and handle support for invalid UTF strings. The check above
+-happens only when invalid UTF is not supported and PCRE2_NO_CHECK_UTF is unset.
+-If we get here in those circumstances, it means the subject string is valid,
+-but for some reason JIT matching was not successful. There is no need to check
+-the subject again.
++/* Check the validity of UTF subject strings. The check happens only when
++PCRE2_NO_CHECK_UTF is unset.
+ 
+ We check only the portion of the subject that might be be inspected during
+ matching - from the offset minus the maximum lookbehind to the given length.
+@@ -6591,11 +6600,7 @@
+ of PCRE2_NO_CHECK_UTF. */
+ 
+ #ifdef SUPPORT_UNICODE
+-if (utf &&
+-#ifdef SUPPORT_JIT
+-    !jit_checked_utf &&
+-#endif
+-    ((options & PCRE2_NO_UTF_CHECK) == 0 || allow_invalid))
++if (utf && ((options & PCRE2_NO_UTF_CHECK) == 0 || allow_invalid))
+   {
+ #if PCRE2_CODE_UNIT_WIDTH != 32
+   BOOL skipped_bad_start = FALSE;
+@@ -6725,9 +6730,10 @@
+   true_end_subject : subject + mcontext->offset_limit;
+ 
+ /* Initialize and set up the fixed fields in the callout block, with a pointer
+-in the match block. */
++in the match block, which also saves a negative callout return. */
+ 
+ mb->cb = &cb;
++mb->callout_rc = 0;
+ cb.version = 2;
+ cb.subject = subject;
+ cb.subject_length = (PCRE2_SIZE)(end_subject - subject);
+@@ -6801,7 +6807,7 @@
+ 
+   frame_size                   is the total size of each frame
+   match_data->heapframes       is the pointer to the frames vector
+-  match_data->heapframes_size  is the total size of the vector
++  match_data->heapframes_size  is the allocated size of the vector
+ 
+ We must pad the frame_size for alignment to ensure subsequent frames are as
+ aligned as heapframe. Whilst ovector is word-aligned due to being a PCRE2_SIZE
+@@ -6816,7 +6822,7 @@
+ smaller. */
+ 
+ mb->heap_limit = ((mcontext->heap_limit < re->limit_heap)?
+-  mcontext->heap_limit : re->limit_heap) * 1024;
++  mcontext->heap_limit : re->limit_heap);
+ 
+ mb->match_limit = (mcontext->match_limit < re->limit_match)?
+   mcontext->match_limit : re->limit_match;
+@@ -6827,19 +6833,19 @@
+ /* If a pattern has very many capturing parentheses, the frame size may be very
+ large. Set the initial frame vector size to ensure that there are at least 10
+ available frames, but enforce a minimum of START_FRAMES_SIZE. If this is
+-greater than the heap limit, get as large a vector as possible. Always round
+-the size to a multiple of the frame size. */
++greater than the heap limit, get as large a vector as possible. */
+ 
+ heapframes_size = frame_size * 10;
+ if (heapframes_size < START_FRAMES_SIZE) heapframes_size = START_FRAMES_SIZE;
+-if (heapframes_size > mb->heap_limit)
++if (heapframes_size / 1024 > mb->heap_limit)
+   {
+-  if (frame_size > mb->heap_limit ) return PCRE2_ERROR_HEAPLIMIT;
+-  heapframes_size = mb->heap_limit;
++  PCRE2_SIZE max_size = 1024 * mb->heap_limit;
++  if (max_size < frame_size) return PCRE2_ERROR_HEAPLIMIT;
++  heapframes_size = max_size;
+   }
+ 
+ /* If an existing frame vector in the match_data block is large enough, we can
+-use it.Otherwise, free any pre-existing vector and get a new one. */
++use it. Otherwise, free any pre-existing vector and get a new one. */
+ 
+ if (match_data->heapframes_size < heapframes_size)
+   {
+@@ -7285,7 +7291,6 @@
+   mb->match_call_count = 0;
+   mb->end_offset_top = 0;
+   mb->skip_arg_count = 0;
+-
+   rc = match(start_match, mb->start_code, re->top_bracket, frame_size,
+     match_data, mb);
+ 
+@@ -7508,9 +7513,12 @@
+ 
+ match_data->mark = mb->nomatch_mark;
+ 
+-/* For anything other than nomatch or partial match, just return the code. */
++/* For anything other than nomatch or partial match, just return the code.
++PCRE2_ERROR_CALLOUT is returned internally when a callout returns a negative
++value, which is saved in the match block and is returned instead. */
+ 
+-if (rc != MATCH_NOMATCH && rc != PCRE2_ERROR_PARTIAL) match_data->rc = rc;
++if (rc != MATCH_NOMATCH && rc != PCRE2_ERROR_PARTIAL)
++  match_data->rc = (rc == PCRE2_ERROR_CALLOUT)? mb->callout_rc : rc;
+ 
+ /* Handle a partial match. If a "soft" partial match was requested, searching
+ for a complete match will have continued, and the value of rc at this point
+--- a/ext/pcre/pcre2lib/pcre2_newline.c
++++ b/ext/pcre/pcre2lib/pcre2_newline.c
+@@ -153,12 +153,12 @@
+ /* This function is called only via the WAS_NEWLINE macro, which does so only
+ when the newline type is NLTYPE_ANY or NLTYPE_ANYCRLF. The case of a fixed
+ newline (NLTYPE_FIXED) is handled inline. It is guaranteed that the initial
+-value of ptr is greater than the start of the string that is being processed.
++value of ptr is greater than checkptr. Nothing before checkptr is inspected.
+ 
+ Arguments:
+   ptr          pointer to possible newline
+   type         the newline type
+-  startptr     pointer to the start of the string
++  checkptr     pointer to start of validated subject
+   lenptr       where to return the length
+   utf          TRUE if in utf mode
+ 
+@@ -166,7 +166,7 @@
+ */
+ 
+ BOOL
+-PRIV(was_newline)(PCRE2_SPTR ptr, uint32_t type, PCRE2_SPTR startptr,
++PRIV(was_newline)(PCRE2_SPTR ptr, uint32_t type, PCRE2_SPTR checkptr,
+   uint32_t *lenptr, BOOL utf)
+ {
+ uint32_t c;
+@@ -187,7 +187,7 @@
+ if (type == NLTYPE_ANYCRLF) switch(c)
+   {
+   case CHAR_LF:
+-  *lenptr = (ptr > startptr && ptr[-1] == CHAR_CR)? 2 : 1;
++  *lenptr = (ptr > checkptr && ptr[-1] == CHAR_CR)? 2 : 1;
+   return TRUE;
+ 
+   case CHAR_CR:
+@@ -203,7 +203,7 @@
+ else switch(c)
+   {
+   case CHAR_LF:
+-  *lenptr = (ptr > startptr && ptr[-1] == CHAR_CR)? 2 : 1;
++  *lenptr = (ptr > checkptr && ptr[-1] == CHAR_CR)? 2 : 1;
+   return TRUE;
+ 
+ #ifdef EBCDIC
+--- a/ext/pcre/pcre2lib/pcre2_substitute.c
++++ b/ext/pcre/pcre2lib/pcre2_substitute.c
+@@ -986,8 +986,11 @@
+   }
+ 
+ EXIT:
++/* Free our internal match data. Note that a caller-supplied match data block
++must be left exactly as the final call to pcre2_match() left it, as promised
++by our API contract. */
++
+ if (internal_match_data != NULL) pcre2_match_data_free(internal_match_data);
+-  else match_data->rc = rc;
+ return rc;
+ 
+ NOROOM:
+--- a/ext/pcre/pcre2lib/pcre2_substring.c
++++ b/ext/pcre/pcre2lib/pcre2_substring.c
+@@ -214,9 +214,10 @@
+ PCRE2_UCHAR *yield;
+ rc = pcre2_substring_length_bynumber(match_data, stringnumber, &size);
+ if (rc < 0) return rc;
+-yield = PRIV(memctl_malloc)(sizeof(pcre2_memctl) +
+-  (size + 1)*PCRE2_CODE_UNIT_WIDTH, (pcre2_memctl *)match_data);
+-if (yield == NULL) return PCRE2_ERROR_NOMEMORY;
++if (size > ((PCRE2_SIZE_MAX - sizeof(pcre2_memctl)) / CU2BYTES(1)) - 1 ||
++    (yield = PRIV(memctl_malloc)(sizeof(pcre2_memctl) +
++      CU2BYTES(size + 1), (pcre2_memctl *)match_data)) == NULL)
++  return PCRE2_ERROR_NOMEMORY;
+ yield = (PCRE2_UCHAR *)(((char *)yield) + sizeof(pcre2_memctl));
+ memcpy(yield, match_data->subject + match_data->ovector[stringnumber*2],
+   CU2BYTES(size));
+@@ -385,13 +386,30 @@
+ 
+ count2 = 2*count;
+ ovector = match_data->ovector;
++
++/* The size of the header and lengths cannot overflow as the count is read
++from a uint16_t. */
++
+ size = sizeof(pcre2_memctl) + sizeof(PCRE2_UCHAR *);      /* For final NULL */
+ if (lengthsptr != NULL) size += sizeof(PCRE2_SIZE) * count;  /* For lengths */
+ 
++/* The substrings may overlap (for example, nested captures, captures in
++lookarounds, or multiple DFA matches), so their total length is not bounded by
++the subject length, and can overflow PCRE2_SIZE. */
++
+ for (i = 0; i < count2; i += 2)
+   {
++  if (size > PCRE2_SIZE_MAX - (sizeof(PCRE2_UCHAR *) + CU2BYTES(1)))
++    return PCRE2_ERROR_NOMEMORY;
+   size += sizeof(PCRE2_UCHAR *) + CU2BYTES(1);
+-  if (ovector[i+1] > ovector[i]) size += CU2BYTES(ovector[i+1] - ovector[i]);
++
++  if (ovector[i+1] > ovector[i])
++    {
++    PCRE2_SIZE length = ovector[i+1] - ovector[i];
++    if (length > (PCRE2_SIZE_MAX - size) / CU2BYTES(1))
++      return PCRE2_ERROR_NOMEMORY;
++    size += CU2BYTES(length);
++    }
+   }
+ 
+ memp = PRIV(memctl_malloc)(size, (pcre2_memctl *)match_data);

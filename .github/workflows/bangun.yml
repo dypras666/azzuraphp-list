@@ -1,0 +1,89 @@
+# Membangun PHP untuk Linux arm64 dari sumber.txt di prosesor arm64 sungguhan. Tag seperti v2026.12.25 menerbitkan hasilnya.
+name: Bangun
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  versi:
+    name: Baca versinya
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      daftar: ${{ steps.baca.outputs.daftar }}
+    steps:
+      - name: Ambil kode
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Baca versi PHP di sumber.txt
+        id: baca
+        run: echo "daftar=$(sed -n 's/^[0-9a-f]\{64\}  .*\/php-\([0-9.]*\)\.tar\.xz$/\1/p' sumber.txt | jq -Rnc '[inputs]')" >> "$GITHUB_OUTPUT"
+
+  bangun:
+    name: PHP ${{ matrix.versi }}
+    needs: versi
+    runs-on: ubuntu-24.04-arm
+    container: debian:trixie
+    timeout-minutes: 120
+    strategy:
+      matrix:
+        versi: ${{ fromJSON(needs.versi.outputs.daftar) }}
+    steps:
+      - name: Ambil kode
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Pasang alat dan unduh sumbernya
+        run: sh bangun/siap.sh
+      - name: Bangun pustaka
+        run: sh bangun/pustaka.sh
+      - name: Bangun PHP yang mencatat
+        run: sh bangun/php.sh ${{ matrix.versi }} siap && sh bangun/php.sh ${{ matrix.versi }} catat
+      - name: Latih
+        run: sh bangun/latih.sh ${{ matrix.versi }} 40
+      - name: Bangun PHP akhir
+        run: sh bangun/php.sh ${{ matrix.versi }} jadi
+      - name: Periksa dan kemas
+        run: sh bangun/susun.sh ${{ matrix.versi }}
+      - name: Uji setiap ekstensi
+        run: sh bangun/uji.sh ${{ matrix.versi }}
+      - name: Uji bawaan PHP
+        run: sh bangun/bawaan.sh ${{ matrix.versi }}
+      - name: Simpan hasilnya
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: php-${{ matrix.versi }}
+          path: hasil/
+          compression-level: 0
+          if-no-files-found: error
+
+  terbit:
+    name: Terbitkan
+    if: github.ref_type == 'tag'
+    needs: bangun
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Ambil hasilnya
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: hasil
+          merge-multiple: true
+      - name: Terbitkan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd hasil && sha256sum --check --strict *.sha256
+          gh release create "$GITHUB_REF_NAME" *.tar.gz *.tar.xz *.sha256 --repo "$GITHUB_REPOSITORY" --title "azzuraphp-mesin $GITHUB_REF_NAME" --notes "PHP $(ls *.tar.gz | sed 's/^php-//; s/-linux.*//' | paste -sd, | sed 's/,/ dan /') untuk Linux arm64. Isi dan lisensinya tertulis di isi.txt dan lisensi.txt di tiap berkas. Yang berakhiran .tar.xz adalah kode sumber PHP-nya." --verify-tag

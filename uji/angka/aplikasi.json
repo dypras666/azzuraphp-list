@@ -1,0 +1,10 @@
+[
+  {"aplikasi":"Laravel 13","sisi":"Paket ZTS","cpu_ms":37.08,"cpu_ms_empat":41.64,"ram_mb":47.2,"lulus":18,"gagal":0},
+  {"aplikasi":"Laravel 13","sisi":"azzuraphp-mesin","cpu_ms":32.47,"cpu_ms_empat":37.38,"ram_mb":41.7,"lulus":18,"gagal":0},
+  {"aplikasi":"Laravel 13","sisi":"azzuraphp-mesin","cpu_ms":30.84,"cpu_ms_empat":36.99,"ram_mb":41.5,"lulus":18,"gagal":0},
+  {"aplikasi":"Laravel 13","sisi":"Paket ZTS","cpu_ms":36.9,"cpu_ms_empat":41.52,"ram_mb":47.3,"lulus":18,"gagal":0},
+  {"aplikasi":"WordPress 7.2","sisi":"Paket ZTS","cpu_ms":410.51,"cpu_ms_empat":502.05,"ram_mb":77.1,"lulus":29,"gagal":0},
+  {"aplikasi":"WordPress 7.2","sisi":"azzuraphp-mesin","cpu_ms":360.02,"cpu_ms_empat":433.96,"ram_mb":71.5,"lulus":29,"gagal":0},
+  {"aplikasi":"WordPress 7.2","sisi":"azzuraphp-mesin","cpu_ms":361.16,"cpu_ms_empat":442.2,"ram_mb":71.5,"lulus":29,"gagal":0},
+  {"aplikasi":"WordPress 7.2","sisi":"Paket ZTS","cpu_ms":406.77,"cpu_ms_empat":496.11,"ram_mb":77,"lulus":29,"gagal":0}
+]

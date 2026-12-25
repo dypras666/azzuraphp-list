@@ -1,0 +1,19 @@
+{
+  "alat": "STB HG680P, Cortex-A53, RAM 2 GB, Armbian Debian 13",
+  "catatan": "Semuanya dilayani azzuraphp 0.2.0 dengan OPcache. Beban aplikasi kasir dikirim dari PC, beban WordPress dan Laravel dari STB sendiri. azzuraphp-mesin diukur sesudah alamat programnya dipindah seperti saat dipasang AzzuraPanel. Tanpa itu RAM-nya sekitar 1,8 MB lebih besar.",
+  "susunan": {
+    "Sumber": { "Paket ZTS": "pkg.henderkes.com", "azzuraphp-mesin": "bangunan sendiri", "Ekstensi seperlunya": "bangunan sendiri", "Paket distro": "Debian 13 dan Ubuntu 24.04" },
+    "PHP": { "Paket ZTS": "8.4.29 dan 8.3.38", "azzuraphp-mesin": "8.4.29 dan 8.3.38", "Ekstensi seperlunya": "8.4.29 dan 8.3.38", "Paket distro": "8.4.29 dan 8.3.6" },
+    "ZTS": { "Paket ZTS": "ya", "azzuraphp-mesin": "tidak", "Ekstensi seperlunya": "tidak", "Paket distro": "tidak" },
+    "Kompilasi": { "Paket ZTS": "GCC 16.2", "azzuraphp-mesin": "GCC 14.2, PGO, LTO", "Ekstensi seperlunya": "GCC 14.2, PGO, LTO", "Paket distro": "GCC 14.2 dan 13.3" },
+    "Ekstensi yang dilepas": { "Paket ZTS": "tidak ada", "azzuraphp-mesin": "tidak ada", "Ekstensi seperlunya": "17 yang tidak dipakai kasir", "Paket distro": "tidak ada" }
+  },
+  "ukuran": {
+    "Unduhan": { "Paket ZTS": 36.9, "azzuraphp-mesin": 29.7, "Paket distro": 41.2 },
+    "Terpasang": { "Paket ZTS": 129.4, "azzuraphp-mesin": 77.2, "Paket distro": 128.2 }
+  },
+  "mulai_ms": {
+    "8.4": { "Paket ZTS": 147, "azzuraphp-mesin": 64, "Paket distro": 367 },
+    "8.3": { "Paket ZTS": 138, "azzuraphp-mesin": 60, "Paket distro": 154 }
+  }
+}

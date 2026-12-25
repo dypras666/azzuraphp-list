@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="410" height="210" viewBox="0 0 410 210" role="img">
+<title>CPU, 10 kasir serentak</title><style>
+text{font:13px system-ui,-apple-system,"Segoe UI",sans-serif;fill:#191919}
+.judul{font-size:14px;font-weight:600}.angka{font-weight:600}.redup{fill:#666;font-size:12px}
+.alas{fill:#fff;stroke:#e7e7e7}
+.w1{fill:#257de0}.w2{fill:#f47230}.w3{fill:#00b894}.w4{fill:#f2a600}
+@media(prefers-color-scheme:dark){text{fill:#efefef}.redup{fill:#9c9c9c}.alas{fill:#0d1117;stroke:#303030}
+.w1{fill:#338ced}.w2{fill:#e76624}.w3{fill:#00a888}.w4{fill:#d28e05}}
+</style>
+<rect class="alas" x=".5" y=".5" width="409" height="209" rx="8"/>
+<text x="16" y="28" class="judul">CPU, 10 kasir serentak</text><text x="394" y="28" class="redup" text-anchor="end">ms per permintaan</text>
+<circle class="w2" cx="21" cy="46" r="5"/><text x="32" y="50" class="redup">Paket ZTS</text><circle class="w1" cx="111.7" cy="46" r="5"/><text x="122.7" y="50" class="redup">azzuraphp-mesin</text><circle class="w4" cx="240.2" cy="46" r="5"/><text x="251.2" y="50" class="redup">Paket distro</text><text x="16" y="76">PHP 8.4</text><path class="w2" d="M16 83h326a4 4 0 0 1 4 4v2a4 4 0 0 1 -4 4h-326z"><title>PHP 8.4, Paket ZTS: 7,27 ms per permintaan</title></path><text x="353" y="92.5" class="angka">7,27</text><path class="w1" d="M16 97h289.7a4 4 0 0 1 4 4v2a4 4 0 0 1 -4 4h-289.7z"><title>PHP 8.4, azzuraphp-mesin: 6,47 ms per permintaan</title></path><text x="316.7" y="106.5" class="angka">6,47</text><path class="w4" d="M16 111h320.3a4 4 0 0 1 4 4v2a4 4 0 0 1 -4 4h-320.3z"><title>PHP 8.4, Paket distro: 7,14 ms per permintaan</title></path><text x="347.3" y="120.5" class="angka">7,14</text><text x="16" y="146">PHP 8.3</text><path class="w2" d="M16 153h321.2a4 4 0 0 1 4 4v2a4 4 0 0 1 -4 4h-321.2z"><title>PHP 8.3, Paket ZTS: 7,16 ms per permintaan</title></path><text x="348.2" y="162.5" class="angka">7,16</text><path class="w1" d="M16 167h284.4a4 4 0 0 1 4 4v2a4 4 0 0 1 -4 4h-284.4z"><title>PHP 8.3, azzuraphp-mesin: 6,35 ms per permintaan</title></path><text x="311.4" y="176.5" class="angka">6,35</text><path class="w4" d="M16 181h321.7a4 4 0 0 1 4 4v2a4 4 0 0 1 -4 4h-321.7z"><title>PHP 8.3, Paket distro: 7,17 ms per permintaan</title></path><text x="348.7" y="190.5" class="angka">7,17</text>
+</svg>

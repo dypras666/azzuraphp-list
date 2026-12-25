@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="410" height="210" viewBox="0 0 410 210" role="img">
+<title>Memulai satu proses PHP</title><style>
+text{font:13px system-ui,-apple-system,"Segoe UI",sans-serif;fill:#191919}
+.judul{font-size:14px;font-weight:600}.angka{font-weight:600}.redup{fill:#666;font-size:12px}
+.alas{fill:#fff;stroke:#e7e7e7}
+.w1{fill:#257de0}.w2{fill:#f47230}.w3{fill:#00b894}.w4{fill:#f2a600}
+@media(prefers-color-scheme:dark){text{fill:#efefef}.redup{fill:#9c9c9c}.alas{fill:#0d1117;stroke:#303030}
+.w1{fill:#338ced}.w2{fill:#e76624}.w3{fill:#00a888}.w4{fill:#d28e05}}
+</style>
+<rect class="alas" x=".5" y=".5" width="409" height="209" rx="8"/>
+<text x="16" y="28" class="judul">Memulai satu proses PHP</text><text x="394" y="28" class="redup" text-anchor="end">ms</text>
+<circle class="w2" cx="21" cy="46" r="5"/><text x="32" y="50" class="redup">Paket ZTS</text><circle class="w1" cx="111.7" cy="46" r="5"/><text x="122.7" y="50" class="redup">azzuraphp-mesin</text><circle class="w4" cx="240.2" cy="46" r="5"/><text x="251.2" y="50" class="redup">Paket distro</text><text x="16" y="76">PHP 8.4</text><path class="w2" d="M16 83h128.2a4 4 0 0 1 4 4v2a4 4 0 0 1 -4 4h-128.2z"><title>PHP 8.4, Paket ZTS: 147 ms</title></path><text x="155.2" y="92.5" class="angka">147</text><path class="w1" d="M16 97h53.5a4 4 0 0 1 4 4v2a4 4 0 0 1 -4 4h-53.5z"><title>PHP 8.4, azzuraphp-mesin: 64 ms</title></path><text x="80.5" y="106.5" class="angka">64</text><path class="w4" d="M16 111h326a4 4 0 0 1 4 4v2a4 4 0 0 1 -4 4h-326z"><title>PHP 8.4, Paket distro: 367 ms</title></path><text x="353" y="120.5" class="angka">367</text><text x="16" y="146">PHP 8.3</text><path class="w2" d="M16 153h120.1a4 4 0 0 1 4 4v2a4 4 0 0 1 -4 4h-120.1z"><title>PHP 8.3, Paket ZTS: 138 ms</title></path><text x="147.1" y="162.5" class="angka">138</text><path class="w1" d="M16 167h50a4 4 0 0 1 4 4v2a4 4 0 0 1 -4 4h-50z"><title>PHP 8.3, azzuraphp-mesin: 60 ms</title></path><text x="77" y="176.5" class="angka">60</text><path class="w4" d="M16 181h134.5a4 4 0 0 1 4 4v2a4 4 0 0 1 -4 4h-134.5z"><title>PHP 8.3, Paket distro: 154 ms</title></path><text x="161.5" y="190.5" class="angka">154</text>
+</svg>
