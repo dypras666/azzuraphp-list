@@ -1,0 +1,49 @@
+Tambalan resmi msgpack sesudah 3.0.1 (e0a6616..4a68908, hanya kodenya): dibangun dengan PHP 8.6, dan enum yang tidak punya nilai itu tidak lagi menjatuhkan PHP
+--- a/msgpack_unpack.c
++++ b/msgpack_unpack.c
+@@ -276,15 +276,25 @@ static zend_class_entry* msgpack_unserialize_class(zval **container, zend_string
+         }
+ 
+         /* Check for unserialize callback */
++#if PHP_VERSION_ID >= 80600
++        /* php 8.6 turned the unserialize_callback_func global into a zend_string* */
++        if ((PG(unserialize_callback_func) == NULL) ||
++            (ZSTR_LEN(PG(unserialize_callback_func)) == 0)) {
++#else
+         if ((PG(unserialize_callback_func) == NULL) ||
+             (PG(unserialize_callback_func)[0] == '\0')) {
++#endif
+             incomplete_class = 1;
+             ce = PHP_IC_ENTRY;
+             break;
+         }
+ 
+         /* Call unserialize callback */
++#if PHP_VERSION_ID >= 80600
++        ZVAL_STR(&user_func, zend_string_dup(PG(unserialize_callback_func), false));
++#else
+         ZVAL_STRING(&user_func, PG(unserialize_callback_func));
++#endif
+         ZVAL_STR(&args[0], class_name);
+ 
+         func_call_status = call_user_function(CG(function_table), NULL, &user_func, &retval, 1, args);
+@@ -712,6 +722,19 @@ int msgpack_unserialize_map_item(msgpack_unpack_data *unpack, zval **container,
+                         return 0;
+                     }
+ 
++                    /* found Enum does not contain specified case */
++                    zend_class_constant *constant = zend_hash_find_ptr(
++                        CE_CONSTANTS_TABLE(ce),
++                        Z_STR_P(val));
++                    if (constant == NULL || !(ZEND_CLASS_CONST_FLAGS(constant) & ZEND_CLASS_CONST_IS_CASE)) {
++                        MSGPACK_WARNING(
++                            "[msgpack] (%s) Enum case %s does not exist in Enum %s",
++                            __FUNCTION__, Z_STRVAL_P(val), ZSTR_VAL(ce->name));
++
++                        MSGPACK_UNSERIALIZE_FINISH_MAP_ITEM(unpack, key, val);
++                        return 0;
++                    }
++
+                     zend_object *enum_instance = zend_enum_get_case(ce, Z_STR_P(val));
+                     ZVAL_OBJ_COPY(*container, enum_instance);
+ #endif

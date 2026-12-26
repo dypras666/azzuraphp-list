@@ -1,7 +1,10 @@
 # Uji bawaan PHP yang boleh gagal, beserta sebabnya. Dibaca bangun/bawaan.sh.
 Zend/tests/arginfo_zpp_mismatch.phpt mencoba semua fungsi dengan isian asal, dan msgpack_unserialize menjawabnya dengan galat fatal
 ext/curl/tests/curl_setopt_ssl.phpt mengira curl menerima sertifikat kosong, padahal curl 8.19 ke atas menolaknya. Di PHP 8.4 ujinya sudah disesuaikan
+ext/igbinary/tests/igbinary_047.phpt mengira PHP 8.6 tidak memberi peringatan soal create_sid() dan validateId(). Di repo igbinary ujinya sudah disesuaikan
+ext/igbinary/tests/igbinary_091.phpt mengira nama kelas anonim di pesan galat PHP 8.6 tanpa letak berkasnya. Di repo igbinary ujinya sudah disesuaikan
 ext/msgpack/tests/035.phpt mengukur kecepatan, jadi gagal di mesin yang pelan
 ext/pcntl/tests/pcntl_setns_basic.phpt memanggil setns, yang ditolak kontainer GitHub Actions. PHP yang lebih baru melewatinya sendiri
+ext/pdo_pgsql/tests/transations_deprecations.phpt butuh pdo_pgsql, yang tidak ikut dibangun, tetapi hanya menyebut pdo sebagai syaratnya
 sapi/cli/tests/001.phpt mengira OPcache tidak ikut di dalam programnya
 sapi/fpm/tests/main-version.phpt mengira OPcache tidak ikut di dalam programnya

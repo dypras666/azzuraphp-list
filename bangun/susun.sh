@@ -12,7 +12,9 @@ butuh=$($A-readelf -d php | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p' | grep -vE '^
 $A-readelf -h php | grep -q 'DYN' || { echo "bukan PIE"; exit 1; }
 glibc=$($A-objdump -T php | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1)
 modul=$(./php -n -m | grep -vE '^(\[|$)' | LC_ALL=C sort -u | tr '\n' ' ' | sed 's/ $//')
-[ "$modul" = "$(cat $AKAR/modul.txt)" ] || { echo "daftar modulnya berbeda: $modul"; exit 1; }
+# Sejak PHP 8.5, uri dan lexbor selalu ada.
+case $V in 8.[34].*) harus=$(cat $AKAR/modul.txt);; *) harus=$(sed 's/ libxml / lexbor&/; s/ xml / uri&/' $AKAR/modul.txt);; esac
+[ "$modul" = "$harus" ] || { echo "daftar modulnya berbeda: $modul"; exit 1; }
 ./php -n -v | head -1 | grep -q "^PHP $V (cli).*(NTS" || { ./php -n -v; exit 1; }
 ./php -n -i | grep -qx 'Build System => Debian 13' || { echo "nama mesin yang membangunnya ikut tercatat"; exit 1; }
 [ -z "$(./php -n -d azzura.tanpa=intl,gd -m | grep -E '^(intl|gd)$')" ] || { echo "azzura.tanpa tidak jalan"; exit 1; }

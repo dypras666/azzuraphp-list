@@ -1,12 +1,12 @@
 # azzuraphp-mesin
 
-PHP 8.3 dan 8.4 untuk Linux arm64, dibuat supaya hemat RAM dan CPU di STB. Dibuat untuk [AzzuraPanel](https://github.com/dypras666/azzurapanel) bersama [azzuraphp](https://github.com/dypras666/azzuraphp).
+PHP 8.3, 8.4, 8.5, dan 8.6 untuk Linux arm64, dibuat supaya hemat RAM dan CPU di STB. Dibuat untuk [AzzuraPanel](https://github.com/dypras666/azzurapanel) bersama [azzuraphp](https://github.com/dypras666/azzuraphp).
 
 - Tiap versi cuma satu berkas, berisi `php`, `php-fpm`, OPcache, semua ekstensi, dan semua pustakanya. Dari sistem hanya butuh glibc 2.38 ke atas (Debian 13, Ubuntu 24.04, atau yang lebih baru).
 - Tanpa ZTS, dikompilasi dengan PGO dan LTO, dan jadwal perintahnya disetel untuk Cortex-A53. Tetap jalan di semua prosesor arm64.
-- Alamat memorinya tetap diacak (PIE), dengan RELRO, pelindung tumpukan, dan FORTIFY. Versi AzzuraPanel yang akan memakainya mengacak alamat itu sekali saat memasang, supaya tiap aplikasi lebih hemat 1,8 MB RAM.
+- Alamat memorinya tetap diacak (PIE), dengan RELRO, pelindung tumpukan, dan FORTIFY. AzzuraPanel sejak v1.0.31 mengacak alamat itu sekali saat memasang, supaya tiap aplikasi lebih hemat 1,8 MB RAM.
 
-Ekstensinya ada di [modul.txt](modul.txt). SQLite-nya dengan FTS3, FTS4, dan RTREE, tanpa FTS5. Ekstensi yang tidak dibutuhkan bisa dilepas tanpa membangun ulang:
+Ekstensinya ada di [modul.txt](modul.txt), ditambah `uri` dan `lexbor` di PHP 8.5 ke atas. SQLite-nya dengan FTS3, FTS4, dan RTREE, tanpa FTS5. Ekstensi yang tidak dibutuhkan bisa dilepas tanpa membangun ulang:
 
 ```ini
 ; php.ini
@@ -55,11 +55,11 @@ Di qemu-user, uji yang memakai JIT sering berhenti karena emulatornya sendiri ya
 
 Pustakanya ikut di dalam program, jadi tambalan keamanan baru sampai setelah dibangun ulang. Bangun ulang kalau ada versi baru PHP, atau tambalan keamanan untuk PCRE2, OpenSSL, libxml2, curl, SQLite, ICU, libsodium, atau pustaka gambar. Untuk versi PHP yang sama, cukup buat tag baru dengan tanggal hari itu.
 
-PCRE2 di dalam PHP sering tertinggal dari tambalan keamanannya, jadi tambalan dari [cabang resminya](https://github.com/PCRE2Project/pcre2/blob/main/SUPPORT-LIFECYCLE.md) dipasang lewat `bangun/pcre2-*.patch`. Bangunannya berhenti kalau PHP memakai versi PCRE2 yang belum punya tambalan di sini. SQLite 3.55.0 juga ditambal lewat `bangun/sqlite-3.55.0.patch`, dan FTS5-nya baru dinyalakan setelah [lima celahnya](https://security-tracker.debian.org/tracker/source-package/sqlite3) diperbaiki di rilis SQLite.
+PCRE2 di dalam PHP sering tertinggal dari tambalan keamanannya, jadi tambalan dari [cabang resminya](https://github.com/PCRE2Project/pcre2/blob/main/SUPPORT-LIFECYCLE.md) dipasang lewat `bangun/pcre2-*.patch`. Bangunannya berhenti kalau PHP memakai versi PCRE2 yang belum punya tambalan di sini. igbinary dan msgpack ditambal dari repo resminya supaya bisa dibangun dengan PHP 8.6, karena rilis PECL terakhirnya belum mendukungnya. SQLite 3.55.0 juga ditambal lewat `bangun/sqlite-3.55.0.patch`, dan FTS5-nya baru dinyalakan setelah [lima celahnya](https://security-tracker.debian.org/tracker/source-package/sqlite3) diperbaiki di rilis SQLite.
 
 ## Lisensi
 
-Resepnya MIT, kecuali `bangun/pcre2-*.patch` yang memakai [lisensi PCRE2](bangun/lisensi-pcre2.txt), tambalan msgpack di `bangun/tambal.py` yang memakai [lisensi msgpack](bangun/lisensi-msgpack.txt), dan `bangun/sqlite-3.55.0.patch` yang berupa domain publik. PHP, ekstensi, dan pustakanya memakai lisensi masing-masing, dan teks lengkapnya ada di `lisensi.txt` di tiap berkas rilis. PHP, apcu, dan redis dipakai di bawah [PHP License versi 4](bangun/lisensi-php-4.txt), dan Zend Engine di bawah Zend Engine License versi 3. Ini bukan proyek resmi PHP.
+Resepnya MIT, kecuali `bangun/pcre2-*.patch` yang memakai [lisensi PCRE2](bangun/lisensi-pcre2.txt), tambalan msgpack di `bangun/msgpack-3.0.1.patch` dan `bangun/tambal.py` yang memakai [lisensi msgpack](bangun/lisensi-msgpack.txt), `bangun/igbinary-3.2.17RC1.patch` yang memakai [lisensi igbinary](bangun/lisensi-igbinary.txt), dan `bangun/sqlite-3.55.0.patch` yang berupa domain publik. PHP, ekstensi, dan pustakanya memakai lisensi masing-masing, dan teks lengkapnya ada di `lisensi.txt` di tiap berkas rilis. PHP, apcu, dan redis dipakai di bawah [PHP License versi 4](bangun/lisensi-php-4.txt), dan Zend Engine di bawah Zend Engine License versi 3. Ini bukan proyek resmi PHP.
 
 This product includes PHP software, freely available from <http://www.php.net/software/>. This software is based in part on the work of the FreeType Team (<https://freetype.org>) and of the Independent JPEG Group.
 

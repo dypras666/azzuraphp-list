@@ -19,6 +19,7 @@ siap)
   for p in apcu igbinary msgpack redis; do f=$(sumber $p); mkdir ext/$p; tar -xzf $UNDUH/$f -C ext/$p --strip-components=1 --no-same-owner ${f%.tgz}; done
   # PCRE2 di dalam PHP tertinggal dari tambalan keamanannya sendiri. Kalau PHP mengganti versinya, tambalan untuk versi itu harus dibuat dulu.
   p=$(sed -n 's/^#define PCRE2_M[AI][JN]OR *\([0-9]*\).*/\1/p' ext/pcre/pcre2lib/pcre2.h | paste -sd.); patch -p1 -F0 -s < $T/pcre2-$p.patch
+  for p in igbinary msgpack; do f=$(sumber $p); patch -p1 -F0 -s -d ext/$p < $T/${f%.tgz}.patch; done
   python3 -I $T/tambal.py $K; mkdir azzura; cp $T/utama.c azzura/
   rm -f configure; ./buildconf --force > siap.log 2>&1 || { tail -20 siap.log; exit 1; }
   # Berupa skrip, karena pilihan di dalam PKG_CONFIG dibuang redis, lalu semua pustaka sesudahnya dicari tanpa --static.

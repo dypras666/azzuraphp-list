@@ -1,4 +1,4 @@
-# Tambalan kecil untuk PHP 8.3 dan 8.4: OPcache ikut di dalam biner, dan ekstensi bisa dilepas lewat php.ini (azzura.tanpa). Sisanya supaya
+# Tambalan kecil untuk PHP 8.3 sampai 8.6: OPcache ikut di dalam biner, dan ekstensi bisa dilepas lewat php.ini (azzura.tanpa). Sisanya supaya
 # php -a dan redis tetap jalan di dalam satu program. Pakai: python3 -I tambal.py <folder sumber>
 import os, re, sys
 d = sys.argv[1]
@@ -6,16 +6,19 @@ def ganti(f, lama, baru):
     s = open(f'{d}/{f}').read()
     if s.count(lama) != 1: raise SystemExit(f'{f}: {s.count(lama)} tempat cocok untuk {lama!r}, seharusnya satu')
     open(f'{d}/{f}', 'w').write(s.replace(lama, baru))
-s = open(f'{d}/ext/opcache/config.m4').read()
-s, n = re.subn(r'ext_shared=yes', 'ext_shared=no', s)
-m = 0
-if '[$ext_shared],,' not in s: s, m = re.subn(r'(\$ZEND_JIT_SRC,\n\t)shared,,', r'\1no,,', s)
-if n != 1 or ('[$ext_shared],,' not in s and m != 1): raise SystemExit(f'config.m4 opcache berubah ({n}, {m})')
-open(f'{d}/ext/opcache/config.m4', 'w').write(s)
-# Modul "Zend OPcache" didaftarkan oleh zend_extension-nya sendiri, jadi di daftar ekstensi bawaan ia kosong.
-open(f'{d}/ext/opcache/php_opcache.h', 'w').write('#ifndef PHP_OPCACHE_H\n#define PHP_OPCACHE_H\n#define phpext_opcache_ptr NULL\n#endif\n')
-ganti('main/main.c', '\tphp_ini_register_extensions();\n', '\tphp_ini_register_extensions();\n\t{\n\t\textern zend_extension zend_extension_entry;\n\t\tzend_register_extension(&zend_extension_entry, NULL);\n\t}\n')
-if '#include "zend_extensions.h"' not in open(f'{d}/main/main.c').read(): raise SystemExit('main.c tidak menyertakan zend_extensions.h')
+# Sejak PHP 8.5, OPcache memang selalu ikut di dalam programnya.
+if 'ext_shared=yes' in open(f'{d}/ext/opcache/config.m4').read():
+    s = open(f'{d}/ext/opcache/config.m4').read()
+    s, n = re.subn(r'ext_shared=yes', 'ext_shared=no', s)
+    m = 0
+    if '[$ext_shared],,' not in s: s, m = re.subn(r'(\$ZEND_JIT_SRC,\n\t)shared,,', r'\1no,,', s)
+    if n != 1 or ('[$ext_shared],,' not in s and m != 1): raise SystemExit(f'config.m4 opcache berubah ({n}, {m})')
+    open(f'{d}/ext/opcache/config.m4', 'w').write(s)
+    # Modul "Zend OPcache" didaftarkan oleh zend_extension-nya sendiri, jadi di daftar ekstensi bawaan ia kosong.
+    open(f'{d}/ext/opcache/php_opcache.h', 'w').write('#ifndef PHP_OPCACHE_H\n#define PHP_OPCACHE_H\n#define phpext_opcache_ptr NULL\n#endif\n')
+    ganti('main/main.c', '\tphp_ini_register_extensions();\n', '\tphp_ini_register_extensions();\n\t{\n\t\textern zend_extension zend_extension_entry;\n\t\tzend_register_extension(&zend_extension_entry, NULL);\n\t}\n')
+    if '#include "zend_extensions.h"' not in open(f'{d}/main/main.c').read(): raise SystemExit('main.c tidak menyertakan zend_extensions.h')
+elif not re.search(r'\]\),\n  \[no\],,\n', open(f'{d}/ext/opcache/config.m4').read()): raise SystemExit('config.m4 opcache berubah')
 # Yang boleh dilepas hanya nama di lepas.txt, karena semuanya sudah dicoba uji.sh. PHP yang kehilangan ekstensi intinya jatuh, bukan memberi galat.
 boleh = ' '.join(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'lepas.txt')).read().split())
 ganti('main/internal_functions.c.in', '#include "php_main.h"\n', '#include "php_main.h"\n#include "php_ini.h"\n#include "zend_system_id.h"\n')
@@ -112,7 +115,7 @@ ganti('ext/msgpack/msgpack_pack.c', '''        FREE_HASHTABLE(*var_hash_ptr);
         zend_hash_destroy(var_keep);
         FREE_HASHTABLE(var_keep);
 ''')
-# Permintaan yang mati di tengah mengemas atau membuka, misalnya karena galat di __serialize atau memory_limit, tidak sempat menutup daftarnya dan
+# Permintaan yang mati di tengah mengemas atau membuka, misalnya karena galat di __serialize atau max_execution_time, tidak sempat menutup daftarnya dan
 # mengembalikan setelan yang ditukar kelas MessagePack, jadi keduanya dikembalikan sebelum dan sesudah tiap permintaan. Yang sesudah itu menjaga sesi
 # yang disimpan dengan msgpack: sesi dibuka sebelum RINIT msgpack, dan ditulis sesudah RSHUTDOWN-nya.
 ganti('ext/msgpack/msgpack.c', 'static ZEND_MSHUTDOWN_FUNCTION(msgpack) /* {{{ */ {\n', '''static ZEND_RINIT_FUNCTION(msgpack) {
