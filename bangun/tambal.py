@@ -112,8 +112,9 @@ ganti('ext/msgpack/msgpack_pack.c', '''        FREE_HASHTABLE(*var_hash_ptr);
         zend_hash_destroy(var_keep);
         FREE_HASHTABLE(var_keep);
 ''')
-# Permintaan yang mati saat __serialize atau __sleep berjalan tidak sempat menutup daftarnya dan mengembalikan setelan yang ditukar kelas MessagePack,
-# jadi tiap permintaan mulai dari daftar kosong dan setelan php.ini.
+# Permintaan yang mati di tengah mengemas atau membuka, misalnya karena galat di __serialize atau memory_limit, tidak sempat menutup daftarnya dan
+# mengembalikan setelan yang ditukar kelas MessagePack, jadi keduanya dikembalikan sebelum dan sesudah tiap permintaan. Yang sesudah itu menjaga sesi
+# yang disimpan dengan msgpack: sesi dibuka sebelum RINIT msgpack, dan ditulis sesudah RSHUTDOWN-nya.
 ganti('ext/msgpack/msgpack.c', 'static ZEND_MSHUTDOWN_FUNCTION(msgpack) /* {{{ */ {\n', '''static ZEND_RINIT_FUNCTION(msgpack) {
     memset(&MSGPACK_G(serialize), 0, sizeof(MSGPACK_G(serialize)));
     MSGPACK_G(error_display) = zend_ini_parse_bool(zend_ini_str(ZEND_STRL("msgpack.error_display"), 0));
@@ -124,7 +125,11 @@ ganti('ext/msgpack/msgpack.c', 'static ZEND_MSHUTDOWN_FUNCTION(msgpack) /* {{{ *
     return SUCCESS;
 }
 
+static ZEND_RSHUTDOWN_FUNCTION(msgpack) {
+    return ZEND_RINIT(msgpack)(type, module_number);
+}
+
 static ZEND_MSHUTDOWN_FUNCTION(msgpack) /* {{{ */ {
 ''')
-ganti('ext/msgpack/msgpack.c', '    ZEND_MSHUTDOWN(msgpack),\n    NULL,\n', '    ZEND_MSHUTDOWN(msgpack),\n    ZEND_RINIT(msgpack),\n')
+ganti('ext/msgpack/msgpack.c', '    ZEND_MSHUTDOWN(msgpack),\n    NULL,\n    NULL,\n', '    ZEND_MSHUTDOWN(msgpack),\n    ZEND_RINIT(msgpack),\n    ZEND_RSHUTDOWN(msgpack),\n')
 print('ditambal', d)

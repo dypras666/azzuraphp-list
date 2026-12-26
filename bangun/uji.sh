@@ -28,11 +28,11 @@ cek 'XML dengan huruf windows-1251' "(string) simplexml_load_string('<?xml versi
 cek 'alamat situs dengan ü' "curl_setopt_array(\$h = curl_init('http://münchen.test:$P/halo.txt'), [CURLOPT_RETURNTRANSFER => 1, CURLOPT_RESOLVE => ['xn--mnchen-3ya.test:$P:127.0.0.1']]), trim(curl_exec(\$h))" 'true,"halo"'
 # Permintaan yang mati di tengah msgpack_pack tidak boleh merusak permintaan berikutnya di proses yang sama, apa pun isi memorinya,
 # dan setelan kelas MessagePack-nya tidak boleh terbawa.
-echo '<?php class Mati { function __serialize(): array { trigger_error("mati", E_USER_ERROR); } } if (isset($_GET["mati"])) { $m = new MessagePack; $m->setOption(MessagePack::OPT_FORCE_F32, true); $m->setOption(MessagePack::OPT_ASSOC, false); $m->pack([new Mati]); } for ($i = 0; $i < 3000; $i++) $a[] = str_repeat("x", (int) ($_GET["isi"] ?? 0)); echo bin2hex(msgpack_pack(["a" => [1, 0.5]])), gettype(msgpack_unpack(hex2bin("81a16101")));' > tmp/mati.php
+echo '<?php class Mati { function __serialize(): array { trigger_error("mati", E_USER_ERROR); } } if (isset($_GET["mati"])) { $m = new MessagePack; $m->setOption(MessagePack::OPT_FORCE_F32, true); $m->setOption(MessagePack::OPT_ASSOC, false); $m->setOption(MessagePack::OPT_PHPONLY, false); $m->pack([new Mati]); } for ($i = 0; $i < 3000; $i++) $a[] = str_repeat("x", (int) ($_GET["isi"] ?? 0)); echo bin2hex(msgpack_pack(["a" => [1, 0.5, (object) []]])), gettype(msgpack_unpack(hex2bin("81a16101")));' > tmp/mati.php
 M=127.0.0.1:1${S}51; $J ./php -S $M tmp/mati.php > mati.log 2>&1 &
 for i in $(seq 1 100); do curl -s -o /dev/null -m 5 $M && break; sleep 0.1; done
 hasil=$(for x in 0 31 300; do curl -s -o /dev/null -m 20 "$M/?mati" || true; curl -s -m 20 "$M/?isi=$x" || true; echo; done | sort -u); pkill -KILL -u $U -f 'php -S' || true
-[ "$hasil" = 81a1619201cb3fe0000000000000array ] || { tail -n 5 mati.log; echo "msgpack rusak sesudah permintaan mati: $hasil"; exit 1; }; echo "msgpack sesudah permintaan mati beres"
+[ "$hasil" = 81a1619301cb3fe000000000000081c0a8737464436c617373array ] || { tail -n 5 mati.log; echo "msgpack rusak sesudah permintaan mati: $hasil"; exit 1; }; echo "msgpack sesudah permintaan mati beres"
 
 # Setiap ekstensi di lepas.txt dilepas satu per satu, lalu semuanya sekaligus. Yang membutuhkannya harus ikut hilang, dan sisanya tetap jalan
 # tanpa pesan apa pun. Ekstensi inti tidak bisa dilepas.
