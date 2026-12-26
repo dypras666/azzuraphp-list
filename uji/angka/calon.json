@@ -1,14 +1,14 @@
 [
   {"php":"8.4","putaran":1,"sisi":"Paket ZTS","cpu_ms":7.26,"ram_mb":26.5},
   {"php":"8.4","putaran":2,"sisi":"Paket distro","cpu_ms":7.19,"ram_mb":27},
-  {"php":"8.4","putaran":3,"sisi":"azzuraphp-mesin","cpu_ms":6.46,"ram_mb":20.9},
-  {"php":"8.4","putaran":6,"sisi":"azzuraphp-mesin","cpu_ms":6.47,"ram_mb":20.5},
+  {"php":"8.4","putaran":3,"sisi":"azzuraphp-list","cpu_ms":6.46,"ram_mb":20.9},
+  {"php":"8.4","putaran":6,"sisi":"azzuraphp-list","cpu_ms":6.47,"ram_mb":20.5},
   {"php":"8.4","putaran":7,"sisi":"Paket distro","cpu_ms":7.09,"ram_mb":27.2},
   {"php":"8.4","putaran":8,"sisi":"Paket ZTS","cpu_ms":7.27,"ram_mb":27.2},
   {"php":"8.3","putaran":1,"sisi":"Paket ZTS","cpu_ms":7.25,"ram_mb":26.2},
   {"php":"8.3","putaran":2,"sisi":"Paket distro","cpu_ms":7.16,"ram_mb":26.2},
-  {"php":"8.3","putaran":3,"sisi":"azzuraphp-mesin","cpu_ms":6.37,"ram_mb":21.2},
-  {"php":"8.3","putaran":6,"sisi":"azzuraphp-mesin","cpu_ms":6.33,"ram_mb":20.5},
+  {"php":"8.3","putaran":3,"sisi":"azzuraphp-list","cpu_ms":6.37,"ram_mb":21.2},
+  {"php":"8.3","putaran":6,"sisi":"azzuraphp-list","cpu_ms":6.33,"ram_mb":20.5},
   {"php":"8.3","putaran":7,"sisi":"Paket distro","cpu_ms":7.18,"ram_mb":25.9},
   {"php":"8.3","putaran":8,"sisi":"Paket ZTS","cpu_ms":7.07,"ram_mb":26.5}
 ]

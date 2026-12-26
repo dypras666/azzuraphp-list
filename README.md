@@ -1,4 +1,4 @@
-# azzuraphp-mesin
+# azzuraphp-list
 
 PHP 8.3, 8.4, 8.5, dan 8.6 untuk Linux arm64, dibuat supaya hemat RAM dan CPU di STB. Dibuat untuk [AzzuraPanel](https://github.com/dypras666/azzurapanel) bersama [azzuraphp](https://github.com/dypras666/azzuraphp).
 

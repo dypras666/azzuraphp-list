@@ -87,4 +87,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cd hasil && sha256sum --check --strict *.sha256
-          gh release create "$GITHUB_REF_NAME" *.tar.gz *.tar.xz *.sha256 --repo "$GITHUB_REPOSITORY" --title "azzuraphp-mesin $GITHUB_REF_NAME" --notes "PHP $(ls *.tar.gz | sed 's/^php-//; s/-linux.*//' | paste -sd, | sed 's/,\([^,]*\)$/ dan \1/; s/,/, /g') untuk Linux arm64. Isi dan lisensinya tertulis di isi.txt dan lisensi.txt di tiap berkas. Yang berakhiran .tar.xz adalah kode sumber PHP-nya." --verify-tag
+          gh release create "$GITHUB_REF_NAME" *.tar.gz *.tar.xz *.sha256 --repo "$GITHUB_REPOSITORY" --title "azzuraphp-list $GITHUB_REF_NAME" --notes "PHP $(ls *.tar.gz | sed 's/^php-//; s/-linux.*//' | paste -sd, | sed 's/,\([^,]*\)$/ dan \1/; s/,/, /g') untuk Linux arm64. Isi dan lisensinya tertulis di isi.txt dan lisensi.txt di tiap berkas. Yang berakhiran .tar.xz adalah kode sumber PHP-nya." --verify-tag

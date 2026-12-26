@@ -3,7 +3,7 @@
 # libbcmath di dalamnya berlisensi LGPL. Pakai: sh bangun/susun.sh <versi>
 set -e
 . "$(dirname "$0")/bersama.sh"
-V=$1 K=$KERJA/php-$1 D=$KERJA/susun-$1 N=php-$1-linux-arm64.tar.gz REPO=https://github.com/dypras666/azzuraphp-mesin; rm -rf $D; mkdir -p $D; cd $D
+V=$1 K=$KERJA/php-$1 D=$KERJA/susun-$1 N=php-$1-linux-arm64.tar.gz REPO=https://github.com/dypras666/azzuraphp-list; rm -rf $D; mkdir -p $D; cd $D
 $STRIP -o php $K/azzura/php
 
 # Yang boleh diminta dari sistem hanya glibc.

@@ -25,7 +25,7 @@ siap)
   # Berupa skrip, karena pilihan di dalam PKG_CONFIG dibuang redis, lalu semua pustaka sesudahnya dicari tanpa --static.
   printf '#!/bin/sh\nexec pkg-config --static "$@"\n' > azzura/pkg-config; chmod 755 azzura/pkg-config
   E=/opt/azzurapanel/php/$S
-  PHP_UNAME="Linux aarch64" PHP_BUILD_SYSTEM="Debian 13" PHP_BUILD_PROVIDER=https://github.com/dypras666/azzuraphp-mesin PKG_CONFIG=$K/azzura/pkg-config CFLAGS="$DASAR" CXXFLAGS="$DASAR" LDFLAGS="$PENAUT" ./configure --host=$A --prefix=$E --bindir=$E --with-config-file-path=$E --with-config-file-scan-dir= --with-libdir=lib/$A \
+  PHP_UNAME="Linux aarch64" PHP_BUILD_SYSTEM="Debian 13" PHP_BUILD_PROVIDER=https://github.com/dypras666/azzuraphp-list PKG_CONFIG=$K/azzura/pkg-config CFLAGS="$DASAR" CXXFLAGS="$DASAR" LDFLAGS="$PENAUT" ./configure --host=$A --prefix=$E --bindir=$E --with-config-file-path=$E --with-config-file-scan-dir= --with-libdir=lib/$A \
     --disable-cgi --disable-phpdbg --disable-huge-code-pages --enable-fpm --without-pear --enable-bcmath --enable-calendar --with-curl --enable-exif --enable-ftp --enable-gd --with-avif --with-webp --with-jpeg --with-freetype --with-gettext --with-gmp \
     --enable-intl --enable-mbstring --with-mysqli --with-pdo-mysql --with-mysql-sock=/run/mysqld/mysqld.sock --with-openssl --with-password-argon2 --enable-pcntl --with-libedit --enable-soap --enable-sockets --with-sodium --with-zip --with-zlib \
     --enable-apcu --enable-igbinary --with-msgpack --enable-redis --enable-redis-igbinary --enable-redis-msgpack --enable-redis-lzf --enable-redis-lz4 --with-liblz4 --enable-redis-zstd --with-libzstd >> siap.log 2>&1 || { tail -25 siap.log; exit 1; }

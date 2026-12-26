@@ -9,7 +9,7 @@ const { alat: ALAT, catatan: CATATAN, susunan: SUSUNAN, ukuran: UKURAN_MB, mulai
 
 const tengah = (l) => { const u = l.filter((x) => x != null).sort((a, b) => a - b), n = u.length >> 1; return u.length ? (u.length % 2 ? u[n] : (u[n - 1] + u[n]) / 2) : null; };
 // Warna menempel ke mesinnya, di semua grafik.
-const LAMA = { nama: 'Paket ZTS', warna: 'w2' }, BARU = { nama: 'azzuraphp-mesin', warna: 'w1' }, HEMAT = { nama: 'Ekstensi seperlunya', warna: 'w3' }, DISTRO = { nama: 'Paket distro', warna: 'w4' };
+const LAMA = { nama: 'Paket ZTS', warna: 'w2' }, BARU = { nama: 'azzuraphp-list', warna: 'w1' }, HEMAT = { nama: 'Ekstensi seperlunya', warna: 'w3' }, DISTRO = { nama: 'Paket distro', warna: 'w4' };
 const SERI = [LAMA, BARU, HEMAT, DISTRO], UTAMA = [LAMA, BARU, HEMAT], PHP = [...new Set(kasir.map((x) => x.php))].sort().reverse(), TAHAP = kasir[0].tahap.map((t) => t.serentak);
 const milik = (php, s) => kasir.filter((x) => x.php === php && x.sisi === s.nama);
 const pada = (php, s, i, ambil) => tengah(milik(php, s).map((p) => ambil(p.tahap[i])));
