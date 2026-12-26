@@ -20,7 +20,9 @@ bangun() {
     ./configure --host=$A --prefix=$AWAL --disable-shared --enable-static --with-icu --without-threads --without-python --without-modules --without-debug CFLAGS="$DASAR"
     make -j$PEKERJA libxml2.la; make install-libLTLIBRARIES install-pkgconfigDATA; make -C include install;;
   sqlite) buka sqlite-autoconf # Tidak seperti di Debian, fts3_tokenizer() mati, karena fungsi SQL itu bisa mengganti alamat kode di dalam prosesnya.
-    $CC $DASAR -DNDEBUG $(printf -- '-DSQLITE_%s ' THREADSAFE=0 DEFAULT_MEMSTATUS=0 ENABLE_COLUMN_METADATA ENABLE_FTS3 ENABLE_FTS3_PARENTHESIS ENABLE_FTS4 ENABLE_FTS5 ENABLE_MATH_FUNCTIONS ENABLE_PERCENTILE ENABLE_RTREE) \
+    # Rilis 3.55.0 bisa salah menjawab min() dan fungsi jendela tanpa galat, jadi tambalan resminya dipasang. FTS5 mati sampai lima celahnya diperbaiki di rilis SQLite.
+    patch -p1 -F0 -s < $AKAR/bangun/sqlite-$(cat VERSION).patch
+    $CC $DASAR -DNDEBUG $(printf -- '-DSQLITE_%s ' THREADSAFE=0 DEFAULT_MEMSTATUS=0 ENABLE_COLUMN_METADATA ENABLE_FTS3 ENABLE_FTS3_PARENTHESIS ENABLE_FTS4 ENABLE_MATH_FUNCTIONS ENABLE_PERCENTILE ENABLE_RTREE) \
       $(printf -- '-DHAVE_%s=1 ' FDATASYNC GMTIME_R INTTYPES_H ISNAN LOCALTIME_R MALLOC_H MALLOC_USABLE_SIZE POSIX_FALLOCATE STDINT_H STRCHRNUL) -c sqlite3.c -o sqlite3.o
     rm -f $AWAL/lib/libsqlite3.a; $AR rcs $AWAL/lib/libsqlite3.a sqlite3.o; cp sqlite3.h sqlite3ext.h $AWAL/include/
     printf 'Name: SQLite\nDescription: SQLite\nVersion: %s\nLibs: -L%s -lsqlite3 -lm\nCflags: -I%s\n' $(cat VERSION) $AWAL/lib $AWAL/include > $AWAL/lib/pkgconfig/sqlite3.pc;;

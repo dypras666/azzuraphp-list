@@ -11,7 +11,7 @@ permissions:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   versi:
@@ -36,6 +36,7 @@ jobs:
     container: debian:trixie
     timeout-minutes: 120
     strategy:
+      fail-fast: false
       matrix:
         versi: ${{ fromJSON(needs.versi.outputs.daftar) }}
     steps:

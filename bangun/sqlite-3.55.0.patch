@@ -1,0 +1,81 @@
+Tambalan resmi SQLite yang belum masuk ke 3.55.0: f267477e451cac63af1fe90666cc50dcb093b548 dan f60106aeb02d8e92d0487af5929f91498a1d2f0a
+di https://github.com/sqlite/sqlite. Isinya domain publik, sama dengan SQLite. Dipasang bangun/pustaka.sh.
+
+--- a/sqlite3.c
++++ b/sqlite3.c
+@@ -170510,9 +170510,13 @@
+     ** index entries for which the column is null and for those for which
+     ** it is not. For an ASC sort, the non-NULL entries are scanned first.
+     ** For DESC, NULL entries are scanned first.
++    **
++    ** The planner never uses this together with the IN seek-scan
++    ** optimization.
+     */
++    assert( (pLoop->wsFlags & WHERE_IN_SEEKSCAN)==0
++         || (pLoop->wsFlags & WHERE_BIGNULL_SORT)==0 );
+     if( (pLoop->wsFlags & (WHERE_TOP_LIMIT|WHERE_BTM_LIMIT))==0
+-     && (pLoop->wsFlags & WHERE_IN_SEEKSCAN)==0
+      && (pLoop->wsFlags & WHERE_BIGNULL_SORT)!=0
+     ){
+       assert( bSeekPastNull==0 && nExtraReg==0 && nBtm==0 && nTop==0 );
+@@ -179262,12 +179266,16 @@
+         if( isMatch && (pOrderBy->a[i].fg.sortFlags & KEYINFO_ORDER_BIGNULL) ){
+           if( j==pLoop->u.btree.nEq
+            && (j<nKeyCol||HasRowid(pIndex->pTable)||!IsPrimaryKeyIndex(pIndex))
++           && (pLoop->wsFlags & WHERE_IN_SEEKSCAN)==0
+           ){
+             /* If this is the PK of a WITHOUT ROWID table, do not use any
+             ** field past nKeyCol for a NULLS LAST sort. If ALTER TABLE has
+             ** been used to add columns to the table, this field may not
+             ** be present in all records, which causes problems for the seeks
+-            ** used by NULLS LAST sorts.  */
++            ** used by NULLS LAST sorts.
++            **
++            ** The NULLS LAST sort is not used together with the IN seek-scan
++            ** optimization.  See bug 2026-12-24T14:05:43Z. */
+             pLoop->wsFlags |= WHERE_BIGNULL_SORT;
+           }else{
+             isMatch = 0;
+@@ -183507,6 +183515,7 @@
+   Parse *pParse = p->pParse;
+   Vdbe *v = sqlite3GetVdbe(pParse);
+   Window *pWin;
++  int iSkip = bInverse ? p->regSkipInv : p->regSkipStep;
+   for(pWin=pMWin; pWin; pWin=pWin->pNextWin){
+     FuncDef *pFunc = pWin->pWFunc;
+     int regArg;
+@@ -183514,7 +183523,6 @@
+     int i;
+     int addrIf = 0;
+     int addrSkip = 0;
+-    int iSkip;
+ 
+     assert( bInverse==0 || pWin->eStart!=TK_UNBOUNDED );
+ 
+@@ -183593,10 +183601,10 @@
+         sqlite3VdbeAddOp4(v, OP_CollSeq, 0,0,0, (const char*)pColl, P4_COLLSEQ);
+       }
+       sqlite3MayAbort(pParse);
+-      iSkip = bInverse ? p->regSkipInv : p->regSkipStep;
+       if( iSkip ){
+-        /* Rows that are in no frame must not reach xStep or xInverse. */
+-        addrSkip = sqlite3VdbeAddOp3(v, OP_IfPos, iSkip, 0, 1);
++        /* Rows that are in no frame must not reach xStep or xInverse.
++        ** The counter is decremented once per row, after the loop. */
++        addrSkip = sqlite3VdbeAddOp3(v, OP_IfPos, iSkip, 0, 0);
+         VdbeCoverage(v);
+       }
+       sqlite3VdbeAddOp3(v, bInverse? OP_AggInverse : OP_AggStep,
+@@ -183611,6 +183619,12 @@
+ 
+     if( addrIf ) sqlite3VdbeJumpHere(v, addrIf);
+   }
++  if( iSkip ){
++    /* Decrement the count of rows to skip, if it is still positive.
++    ** This happens for every row, whether or not it passes FILTER. */
++    sqlite3VdbeAddOp3(v, OP_IfPos, iSkip, sqlite3VdbeCurrentAddr(v)+1, 1);
++    VdbeCoverage(v);
++  }
+ }
+ 
+ /*

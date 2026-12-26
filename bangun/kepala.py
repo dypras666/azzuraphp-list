@@ -11,7 +11,7 @@ for folder, dalam, berkas in os.walk(akar):
         teks = open(jalur, encoding='utf-8', errors='replace').read()
         for k in re.findall(r'^[ \t]*/\*.*?\*/|(?:^[ \t]*//[^\n]*\n)+', teks, re.S | re.M):
             # Kalimat libxml2 dan SQLite ini bukan pemberitahuan: yang satu menunjuk berkas lisensinya, yang lain menyatakan domain publik.
-            if not re.search(r'copyright|public domain|permission to use|all rights reserved', re.sub(r'(@copyright )?see copyright for the status|the author disclaims copyright', '', k, flags=re.I), re.I): continue
+            if not re.search(r'copyright|public domain|permission to use|all rights reserved|retain this notice', re.sub(r'(@copyright )?see copyright for the status|the author disclaims copyright', '', k, flags=re.I), re.I): continue
             # Berkas PHP, Zend, apcu, dan redis sendiri memakai PHP License atau Zend Engine License, yang teksnya sudah dicetak.
             if re.search(r'of the (PHP|Zend) license', k, re.I) and not re.search(r'permission|redistribut', k, re.I): continue
             baris = [re.sub(r'^\s*(/?\*+/?|//+!?)\s?|\s*\*+/\s*$', '', b).rstrip() for b in k.splitlines()]

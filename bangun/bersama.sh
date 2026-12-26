@@ -1,4 +1,5 @@
 # Setelan bersama untuk semua skrip bangun. Bisa dijalankan di Debian 13 arm64, atau di Debian 13 amd64 dengan qemu-user.
+export LC_ALL=C # tanpa ini, bahasa yang belum terpasang mematikan Redis di uji.sh
 AKAR=$(cd "$(dirname "$0")/.." && pwd)
 export AKAR UNDUH=${UNDUH:-$AKAR/unduh} KERJA=${KERJA:-/srv/mesin-php} HASIL=${HASIL:-$AKAR/hasil}
 export AWAL=$KERJA/awal A=aarch64-linux-gnu PEKERJA=${PEKERJA:-$(nproc)}

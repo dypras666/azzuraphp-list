@@ -50,7 +50,7 @@ done
   for f in $(for p in $paket; do grep -oh '/usr/share/common-licenses/[A-Za-z0-9.-]*[A-Za-z0-9]' /usr/share/doc/$p/copyright || true; done | sort -u | xargs readlink -f | sort -u); do printf '\n======== %s\n\n' ${f##*/}; cat $f; done
 } > lisensi.txt
 rm -rf l s l.txt
-for x in cjdict 'Daniel Veillard' libunistring 'Lucent Technologies' 'Alliance for Open Media Patent' 'GNU LESSER GENERAL PUBLIC LICENSE' 'GCC RUNTIME LIBRARY EXCEPTION'; do grep -qi "$x" lisensi.txt || { echo "lisensi.txt tidak memuat $x"; exit 1; }; done
+for x in cjdict 'Daniel Veillard' libunistring 'Lucent Technologies' 'Alliance for Open Media Patent' 'GNU LESSER GENERAL PUBLIC LICENSE' 'GCC RUNTIME LIBRARY EXCEPTION' md5crypt; do grep -qi "$x" lisensi.txt || { echo "lisensi.txt tidak memuat $x"; exit 1; }; done
 tar --sort=name --owner=0 --group=0 --numeric-owner -cf isi.tar php isi.txt lisensi.txt; gzip -9nc isi.tar > $HASIL/$N; rm isi.tar
 tar -xzOf $HASIL/$N php | cmp - php
 cp $UNDUH/php-$V.tar.xz $HASIL/; cd $HASIL; for f in $N php-$V.tar.xz; do sha256sum $f > $f.sha256; done; ls -la $D $HASIL/php-$V*; cat $D/isi.txt

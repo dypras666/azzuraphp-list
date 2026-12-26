@@ -68,7 +68,8 @@ ganti('ext/readline/readline_cli.c', 'dlsym(RTLD_DEFAULT, "php_cli_get_shell_cal
 # redis mencari LZF bawaannya di folder yang salah kalau dibangun di dalam PHP.
 ganti('ext/redis/config.m4', 'PHP_ADD_INCLUDE(liblzf)', 'PHP_ADD_INCLUDE($abs_srcdir/ext/redis/liblzf)')
 # Dua cacat msgpack 3.0.1 yang belum ada rilis perbaikannya. Yang pertama menulis di luar memorinya, jadi angka pecahan yang dikemas lewat kelas
-# MessagePack bisa berubah. Yang kedua menukar objek kalau yang dikemas puluhan ribu. Perbaikannya dari PR 193 dan 192 di msgpack/msgpack-php.
+# MessagePack bisa berubah. Yang kedua menukar objek kalau yang dikemas puluhan ribu. Perbaikannya dari PR 193 dan 192 di msgpack/msgpack-php, dan
+# lisensinya sama dengan msgpack (bangun/lisensi-msgpack.txt).
 ganti('ext/msgpack/msgpack_class.c', '    zend_object object;\n    zend_bool force_f32;\n', '    zend_bool force_f32;\n    zend_object object;\n')
 ganti('ext/msgpack/php_msgpack.h', '        void *var_hash;\n', '        void *var_hash;\n        void *var_keep;\n')
 ganti('ext/msgpack/msgpack.c', '    msgpack_globals->serialize.var_hash = NULL;\n', '    msgpack_globals->serialize.var_hash = NULL;\n    msgpack_globals->serialize.var_keep = NULL;\n')
@@ -105,8 +106,20 @@ ganti('ext/msgpack/msgpack_pack.c', '''        MSGPACK_G(serialize).var_hash = *
 ''')
 ganti('ext/msgpack/msgpack_pack.c', '''        FREE_HASHTABLE(*var_hash_ptr);
 ''', '''        FREE_HASHTABLE(*var_hash_ptr);
-        zend_hash_destroy(MSGPACK_G(serialize).var_keep);
-        FREE_HASHTABLE(MSGPACK_G(serialize).var_keep);
+        /* destruktor objek yang ditahan boleh ikut mengemas, jadi daftarnya dilepas dari variabel bersama lebih dulu */
+        HashTable *var_keep = MSGPACK_G(serialize).var_keep;
         MSGPACK_G(serialize).var_keep = NULL;
+        zend_hash_destroy(var_keep);
+        FREE_HASHTABLE(var_keep);
 ''')
+# Permintaan yang mati saat __serialize atau __sleep berjalan tidak sempat menutup daftarnya, jadi tiap permintaan mulai dari daftar kosong.
+ganti('ext/msgpack/msgpack.c', 'static ZEND_MSHUTDOWN_FUNCTION(msgpack) /* {{{ */ {\n', '''static ZEND_RINIT_FUNCTION(msgpack) {
+    memset(&MSGPACK_G(serialize), 0, sizeof(MSGPACK_G(serialize)));
+
+    return SUCCESS;
+}
+
+static ZEND_MSHUTDOWN_FUNCTION(msgpack) /* {{{ */ {
+''')
+ganti('ext/msgpack/msgpack.c', '    ZEND_MSHUTDOWN(msgpack),\n    NULL,\n', '    ZEND_MSHUTDOWN(msgpack),\n    ZEND_RINIT(msgpack),\n')
 print('ditambal', d)

@@ -10,6 +10,8 @@ function harus($dapat, $harusnya, string $apa = ''): void { if ($dapat !== $haru
 function benar($x, string $apa): void { if (!$x) throw new Exception($apa); }
 class UjiBarang { public $status; }
 class UjiStatus {}
+class UjiSementara { function __destruct() { msgpack_pack([1]); } }
+class UjiPembuat { function __serialize(): array { return ['a' => new UjiSementara]; } }
 const DATA = ['angka' => 42, 'pecahan' => 1.5, 'teks' => 'Halo 🎉', 'daftar' => [1, 2, [3, null, true]], 'negatif' => -7];
 
 $uji = [
@@ -80,12 +82,17 @@ $uji = [
     'igbinary' => fn () => harus(igbinary_unserialize(igbinary_serialize(DATA)), DATA),
     'msgpack' => function () {
         harus(msgpack_unpack(msgpack_pack(DATA)), DATA); harus(bin2hex(msgpack_pack([1, 'a'])), '9201a161');
-        // Dua cacat msgpack yang ditambal di tambal.py.
+        // Cacat msgpack yang ditambal di tambal.py. Yang terakhir: destruktor objek sementara ikut mengemas.
         for ($i = 0; $i < 200; $i++) { $m[$i] = new MessagePack; $isi[md5((string) $i)] = $i; harus(bin2hex($m[$i]->pack(0.1)), 'cb3fb999999999999a', 'kelas MessagePack'); }
         $status = new UjiStatus; for ($i = 0; $i < 60000; $i++) { $b = new UjiBarang; $b->status = $status; $banyak[] = $b; }
         foreach (msgpack_unpack(msgpack_pack($banyak)) as $b) benar($b instanceof UjiBarang, 'objek tertukar');
+        for ($i = 0; $i < 50; $i++) $isi = msgpack_pack([new UjiPembuat, new UjiPembuat]); harus(substr_count($isi, 'UjiSementara'), 2);
     },
-    'sqlite3' => function () { $s = new SQLite3(':memory:'); $s->enableExceptions(true); $s->createFunction('dua', fn ($x) => $x * 2); harus($s->querySingle('SELECT dua(21)'), 42); $s->exec("CREATE VIRTUAL TABLE c USING fts5(isi); INSERT INTO c VALUES ('kopi susu gula'), ('teh manis')"); harus($s->querySingle("SELECT isi FROM c WHERE c MATCH 'susu'"), 'kopi susu gula'); harus($s->querySingle("SELECT json_extract('{\"a\":[1,2]}', '$.a[1]')"), 2); harus($s->querySingle("SELECT median(value) FROM json_each('[1,5,3]')"), 3.0); },
+    'sqlite3' => function () { $s = new SQLite3(':memory:'); $s->enableExceptions(true); $s->createFunction('dua', fn ($x) => $x * 2); harus($s->querySingle('SELECT dua(21)'), 42); $s->exec("CREATE VIRTUAL TABLE c USING fts4(isi); INSERT INTO c VALUES ('kopi susu gula'), ('teh manis')"); harus($s->querySingle("SELECT isi FROM c WHERE c MATCH 'susu'"), 'kopi susu gula'); harus($s->querySingle("SELECT json_extract('{\"a\":[1,2]}', '$.a[1]')"), 2); harus($s->querySingle("SELECT median(value) FROM json_each('[1,5,3]')"), 3.0);
+        // Dua salah hitung SQLite 3.55.0 yang ditambal di bangun/sqlite-3.55.0.patch.
+        $s->exec("CREATE TABLE t (p INT, s TEXT, d TEXT); INSERT INTO t VALUES (1,'a','2026-03-01'), (1,'b',NULL), (1,'b','2026-01-01'), (2,'a',NULL), (2,'c','2025-01-01'), (3,'a','2026-02-02'); CREATE INDEX t1 ON t (p, s, d); ANALYZE"); harus($s->querySingle("SELECT min(d) FROM t WHERE p = 1 AND s IN ('a','b')"), '2026-01-01');
+        harus($s->querySingle("SELECT sum(value) FILTER (WHERE value <> 1) OVER (ORDER BY value ROWS BETWEEN 2 FOLLOWING AND 3 FOLLOWING) FROM json_each('[1,2,3,4]') LIMIT 1"), 7);
+    },
     'pdo_sqlite' => function () use ($tmp) { $p = new PDO("sqlite:$tmp/a.db"); $p->exec('PRAGMA journal_mode=WAL; CREATE TABLE a (id INTEGER PRIMARY KEY, n TEXT)'); $p->beginTransaction(); $s = $p->prepare('INSERT INTO a (n) VALUES (?)'); foreach (range(1, 500) as $i) $s->execute(["é$i"]); $p->commit(); harus((int) $p->query("SELECT COUNT(*) FROM a WHERE n LIKE 'é4%'")->fetchColumn(), 111); },
     'PDO' => fn () => harus(array_values(array_intersect(['mysql', 'sqlite'], PDO::getAvailableDrivers())), ['mysql', 'sqlite']),
     'session' => function () use ($tmp) { harus(session_start(['save_path' => $tmp, 'use_cookies' => 0, 'use_only_cookies' => 1, 'cache_limiter' => '']), true); $_SESSION['a'] = DATA; $i = session_id(); session_write_close(); benar(str_contains(file_get_contents("$tmp/sess_$i"), 'Halo'), 'berkas sesi'); $_SESSION = []; session_start(['save_path' => $tmp, 'use_cookies' => 0, 'cache_limiter' => '']); harus($_SESSION['a'], DATA); session_destroy(); },

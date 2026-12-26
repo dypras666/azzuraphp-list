@@ -1,6 +1,6 @@
 # Hasil ukur
 
-STB HG680P, Cortex-A53, RAM 2 GB, Armbian Debian 13. Tiap angka adalah nilai tengah dari beberapa putaran yang dijalankan selang-seling. Semuanya dilayani azzuraphp 0.2.0 dengan OPcache. Beban aplikasi kasir dikirim dari PC, beban WordPress dan Laravel dari STB sendiri. azzuraphp-mesin diukur sesudah alamat programnya dipindah seperti saat dipasang AzzuraPanel. Tanpa itu RAM-nya sekitar 1,8 MB lebih besar.
+STB HG680P, Cortex-A53, RAM 2 GB, Armbian Debian 13. Tiap angka adalah nilai tengah dari beberapa putaran yang dijalankan selang-seling. Semuanya dilayani azzuraphp dengan OPcache, versi 0.2.0 kecuali di bagian Sumber PHP. CPU dan RAM-nya belum termasuk MariaDB, dan RAM-nya belum termasuk berkas program yang dipetakan. Beban aplikasi kasir dikirim dari PC, beban WordPress dan Laravel dari STB sendiri. azzuraphp-mesin diukur sesudah alamat programnya dipindah seperti saat dipasang AzzuraPanel. Tanpa itu RAM-nya sekitar 1,8 MB lebih besar.
 
 |  | Paket ZTS | azzuraphp-mesin | Ekstensi seperlunya | Paket distro |
 |---|---|---|---|---|
@@ -100,7 +100,7 @@ STB HG680P, Cortex-A53, RAM 2 GB, Armbian Debian 13. Tiap angka adalah nilai ten
 
 ## Sumber PHP
 
-Diukur saat memilih, dengan bangunan pertama.
+CPU dan RAM-nya diukur saat memilih, dengan bangunan pertama dan azzuraphp sebelum 0.2.0 dirilis.
 
 <p>
 <img src="grafik/calon-cpu.svg" alt="CPU, 10 kasir serentak" width="410">

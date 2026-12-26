@@ -109,7 +109,7 @@ ${tabel(['', ...SERI.map((s) => s.nama)], Object.entries(SUSUNAN).map(([k, l]) =
 ${PHP.map((php) => `## Aplikasi kasir, PHP ${php}\n\n${gambar(...UKURAN.map(([f]) => `${f}-${php}`))}\n${perPHP(php)}`).join('\n')}
 ## Sumber PHP
 
-Diukur saat memilih, dengan bangunan pertama.
+CPU dan RAM-nya diukur saat memilih, dengan bangunan pertama dan azzuraphp sebelum 0.2.0 dirilis.
 
 ${gambar('calon-cpu', 'calon-ram', 'mulai', 'ukuran')}
 ${lipat(tabel(['10 kasir serentak', ...CALON.map((s) => s.nama)], [...calon('cpu_ms').map(([k, l]) => [`CPU, ${k} (ms per permintaan)`, ...l]), ...calon('ram_mb').map(([k, l]) => [`RAM, ${k} (MB)`, ...l])]), tabel(['', ...CALON.map((s) => s.nama)], [...Object.entries(MULAI).map(([php, l]) => [`Memulai satu proses, PHP ${php} (ms)`, ...CALON.map((s) => l[s.nama])]), ...Object.entries(UKURAN_MB).map(([k, l]) => [`${k}, PHP 8.4 (MB)`, ...CALON.map((s) => l[s.nama])])]))}
