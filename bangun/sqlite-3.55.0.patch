@@ -1,9 +1,274 @@
-Tambalan resmi SQLite yang belum masuk ke 3.55.0: f267477e451cac63af1fe90666cc50dcb093b548 dan f60106aeb02d8e92d0487af5929f91498a1d2f0a
-di https://github.com/sqlite/sqlite. Isinya domain publik, sama dengan SQLite. Dipasang bangun/pustaka.sh.
+Tambalan resmi SQLite yang belum masuk ke 3.55.0, dari https://github.com/sqlite/sqlite. Isinya domain publik, sama dengan SQLite. Dipasang bangun/pustaka.sh.
+f60106aeb02d8e92d0487af5929f91498a1d2f0a: min() dengan IN bisa salah sesudah ANALYZE.
+f267477e451cac63af1fe90666cc50dcb093b548: fungsi jendela dengan FILTER bisa salah.
+b9551f934666c1e2ab4f1c5ec656ecde8a62d068: pencarian FTS4 bisa salah dan menulis lewat batas memorinya.
+5c0e98091a87f394f823ae446d60ee4d465789e5: DELETE di dalam trigger pada baris besar bisa menjatuhkan prosesnya.
+e51167d4cd529a80984ec46968bc493c94fa0c96: INSERT ... SELECT antartabel WITHOUT ROWID bisa merusak indeks.
+002a9ab0b6f5e3c3fb9c49832db6d914e476540d: -0.0 tersimpan sebagai pecahan di kolom bilangan bulat dan DECIMAL, dan ditolak tabel STRICT.
+3cfcc53740a3850a0fddc7c0877025159458268d: json_each() di RIGHT JOIN bisa membaca memori yang sudah dilepas.
+6aa7b4d277f8690991b0c432b40620319d41b1ed: indeks dari json_object() dan sejenisnya bisa rusak.
+2a027e28b79326843b37d41d62a767d0275a8962: GROUP BY dengan lebih dari seratus ekspresi bisa salah dan membaca lewat batas memorinya.
+ea1159b02100593d56196fa8f51d17a2e981b4a1: IN dengan SELECT DISTINCT bisa kehilangan baris.
 
 --- a/sqlite3.c
 +++ b/sqlite3.c
-@@ -170510,9 +170510,13 @@
+@@ -21241,6 +21241,7 @@
+   bft colNamesSet :1;  /* TRUE after OP_ColumnName has been issued to pVdbe */
+   bft bHasWith :1;     /* True if statement contains WITH */
+   bft okConstFactor:1; /* OK to factor out constants */
++  bft bClrSubtype :1;  /* Clear subtypes of new row values. See iSelfTab */
+   bft checkSchema :1;  /* Causes schema cookie check after an error */
+   bft usesAinc :1;     /* True if pAinc is valid */
+   int nRangeReg;       /* Size of the temporary register block */
+@@ -25430,7 +25431,10 @@
+ SQLITE_PRIVATE double sqlite3VdbeRealValue(Mem*);
+ SQLITE_PRIVATE int sqlite3MemRealValueRC(Mem*, double*);
+ SQLITE_PRIVATE int sqlite3VdbeBooleanValue(Mem*, int ifNull);
+-SQLITE_PRIVATE void sqlite3VdbeIntegerAffinity(Mem*,int bFromText);
++SQLITE_PRIVATE void sqlite3VdbeIntegerAffinity(Mem*,int);
++/* Flags for the second argument to sqlite3VdbeIntegerAffinity() */
++#define INTAFF_FROMTEXT    0x01  /* The value was originally text */
++#define INTAFF_KEEPNEGZERO 0x02  /* Leave -0.0 as a REAL (for REAL affinity) */
+ SQLITE_PRIVATE int sqlite3VdbeMemRealify(Mem*);
+ SQLITE_PRIVATE int sqlite3VdbeMemNumerify(Mem*);
+ SQLITE_PRIVATE int sqlite3VdbeMemCast(Mem*,u8,u8);
+@@ -84223,8 +84227,10 @@
+       ** of the cell that was just removed. But pCur->ix now points to a
+       ** different cell in the b-tree. So zero info.nSize here so that if
+       ** saveCursorPosition() is called on this cursor it does not trust
+-      ** the contents of pCur->info.  */
++      ** the contents of pCur->info.  The overflow page cache also describes
++      ** the removed cell, so invalidate it too.  */
+       pCur->info.nSize = 0;
++      pCur->curFlags &= ~(BTCF_ValidNKey|BTCF_ValidOvfl);
+     }else{
+       rc = moveToRoot(pCur);
+       if( bPreserve ){
+@@ -87447,23 +87453,27 @@
+ ** has no fractional part and if the value can be exactly expressed
+ ** as a signed 64-bit integer.
+ **
+-** The bFromText parameter is true if the MEM was originally text.
+-** If the value was originally text then this routine will not convert
+-** -9223372036854775808.0 into -9223372036854775808 because if the value
+-** was originally text, it would have been converted into an integer
+-** already, and since it was not, that means that the original text
+-** content had the last four significant digits greater than "5808"
+-** and the hence the text value was not really -9223372036854775808.0
+-** but rather some nearby value that happens to have the same IEEE 754
+-** representation. We don't want text '-9223372036854775900.0' to get
+-** converted into -9223372036854775808.
++** If the INTAFF_FROMTEXT bit of eFlags is set, that means the MEM was
++** originally text.  If the value was originally text then this routine will
++** not convert -9223372036854775808.0 into -9223372036854775808 because if
++** the value was originally text, it would have been converted into an
++** integer already, and since it was not, that means that the original text
++** content had the last four significant digits greater than "5808" and the
++** hence the text value was not really -9223372036854775808.0 but rather some
++** nearby value that happens to have the same IEEE 754 representation.  We
++** don't want text '-9223372036854775900.0' to get converted into
++** -9223372036854775808.
+ **
+-** But if bFromText is false, then the value started out as REAL and
++** But if INTAFF_FROMTEXT is clear, then the value started out as REAL and
+ ** so it is ok to convert -9223372036854775808.0 into -9223372036854775808
+ ** in that case, because -9223372036854775808.0 is the exact value of
+ ** the underlying IEEE 754 representation.
++**
++** If the INTAFF_KEEPNEGZERO bit of eFlags is set, then -0.0 is left as
++** a REAL so that its sign is preserved.  REAL affinity uses this.  Other
++** affinities convert -0.0 into integer 0.
+ */
+-SQLITE_PRIVATE void sqlite3VdbeIntegerAffinity(Mem *pMem, int bFromText){
++SQLITE_PRIVATE void sqlite3VdbeIntegerAffinity(Mem *pMem, int eFlags){
+   assert( pMem!=0 );
+   assert( pMem->flags & (MEM_Real|MEM_IntReal) );
+   assert( !sqlite3VdbeMemIsRowSet(pMem) );
+@@ -87480,14 +87490,12 @@
+     **    (1) the round-trip conversion real->int->real is a no-op, and
+     **    (2) The integer is neither the largest nor the smallest
+     **        possible integer (ticket #3922)
+-    **
+-    ** The second and third terms in the following conditional enforces
+-    ** the second condition under the assumption that addition overflow causes
+-    ** values to wrap around.
+-    */
+-    if( pMem->u.r==ix && ix<LARGEST_INT64
+-     && (!bFromText || ix>SMALLEST_INT64)
+-     && (ix || !signbit(pMem->u.r))
++    **    (3) The KEEPNEGZERO flag is set and the value is not -0.0
++    */
++    if( pMem->u.r==ix                                                   /* 1 */
++     && ix<LARGEST_INT64                                                /* 2a */
++     && ((eFlags & INTAFF_FROMTEXT)==0 || ix>SMALLEST_INT64)            /* 2b */
++     && (ix || (eFlags & INTAFF_KEEPNEGZERO)==0 || !signbit(pMem->u.r)) /* 3 */
+     ){
+       pMem->u.i = ix;
+       MemSetTypeFlag(pMem, MEM_Int);
+@@ -98285,12 +98293,14 @@
+ ** looks like a number, convert it into a number.  If it does not
+ ** look like a number, leave it alone.
+ **
+-** If the bTryForInt flag is true, then extra effort is made to give
++** If bTryForInt is non-zero, then extra effort is made to give
+ ** an integer representation.  Strings that look like floating point
+ ** values but which have no fractional component (example: '48.00')
+-** will have a MEM_Int representation when bTryForInt is true.
++** will have a MEM_Int representation when bTryForInt is non-zero.
++** A non-zero bTryForInt is passed as the flags argument to
++** sqlite3VdbeIntegerAffinity() and should include INTAFF_FROMTEXT.
+ **
+-** If bTryForInt is false, then if the input string contains a decimal
++** If bTryForInt is zero, then if the input string contains a decimal
+ ** point or exponential notation, the result is only MEM_Real, even
+ ** if there is an exact integer representation of the quantity.
+ */
+@@ -98306,7 +98316,7 @@
+   }else{
+     pRec->u.r = rValue;
+     pRec->flags |= MEM_Real;
+-    if( bTryForInt ) sqlite3VdbeIntegerAffinity(pRec, 1);
++    if( bTryForInt ) sqlite3VdbeIntegerAffinity(pRec, bTryForInt);
+   }
+   /* TEXT->NUMERIC is many->one.  Hence, it is important to invalidate the
+   ** string representation after computing a numeric equivalent, because the
+@@ -98347,10 +98357,14 @@
+     assert( affinity==SQLITE_AFF_INTEGER || affinity==SQLITE_AFF_REAL
+              || affinity==SQLITE_AFF_NUMERIC || affinity==SQLITE_AFF_FLEXNUM );
+     if( (pRec->flags & MEM_Int)==0 ){ /*OPTIMIZATION-IF-FALSE*/
++      /* Only REAL affinity preserves the sign of -0.0 */
++      int eFlags = affinity==SQLITE_AFF_REAL ? INTAFF_KEEPNEGZERO : 0;
+       if( (pRec->flags & (MEM_Real|MEM_IntReal))==0 ){
+-        if( pRec->flags & MEM_Str ) applyNumericAffinity(pRec,1);
++        if( pRec->flags & MEM_Str ){
++          applyNumericAffinity(pRec, INTAFF_FROMTEXT|eFlags);
++        }
+       }else if( affinity<=SQLITE_AFF_REAL ){
+-        sqlite3VdbeIntegerAffinity(pRec, 0);
++        sqlite3VdbeIntegerAffinity(pRec, eFlags);
+       }
+     }
+   }else if( affinity==SQLITE_AFF_TEXT ){
+@@ -103653,7 +103667,7 @@
+     ** parts of the prepared statement. */
+     Mem x = pIn3[0];
+     if( (x.flags & (MEM_Str|MEM_Int|MEM_Real|MEM_IntReal))==MEM_Str ){
+-      applyNumericAffinity(&x, 1);
++      applyNumericAffinity(&x, INTAFF_FROMTEXT);
+     }
+     if( x.flags & MEM_Int ){
+       iKey = x.u.i;
+@@ -110280,17 +110294,21 @@
+ 
+   assert( pCsr->eCurType==CURTYPE_SORTER );
+   pSorter = pCsr->uc.pSorter;
+-  getVarint32NR((const u8*)&pVal->z[1], t);
+-  if( t>0 && t<10 ){
+-    if( t==7 ){
+-      pSorter->typeMask &= SORTER_TYPE_REAL;
++  if( pVal->z[0] & 0x80 ){
++    pSorter->typeMask = 0;
++  }else{
++    getVarint32NR((const u8*)&pVal->z[1],t);
++    if( t>0 && t<10 ){
++      if( t==7 ){
++        pSorter->typeMask &= SORTER_TYPE_REAL;
++      }else{
++        pSorter->typeMask &= (SORTER_TYPE_INTEGER|SORTER_TYPE_REAL);
++      }
++    }else if( t>10 && (t & 0x01) ){
++      pSorter->typeMask &= SORTER_TYPE_TEXT;
+     }else{
+-      pSorter->typeMask &= (SORTER_TYPE_INTEGER|SORTER_TYPE_REAL);
++      pSorter->typeMask = 0;
+     }
+-  }else if( t>10 && (t & 0x01) ){
+-    pSorter->typeMask &= SORTER_TYPE_TEXT;
+-  }else{
+-    pSorter->typeMask = 0;
+   }
+ 
+   assert( pSorter );
+@@ -119718,6 +119736,7 @@
+   int iAddr;
+   Vdbe *v = pParse->pVdbe;
+   int nErr = pParse->nErr;
++  u8 bClrSubtype = pParse->bClrSubtype;
+   assert( v!=0 );
+   assert( pParse->iSelfTab!=0 );
+ #if SQLITE_MAX_EXPR_DEPTH>0
+@@ -119735,7 +119754,11 @@
+   }else{
+     iAddr = 0;
+   }
++  /* If the generated column is a copy of some other column of a new row, it
++  ** must not inherit a subtype that will not be there when it is read back. */
++  pParse->bClrSubtype = (pParse->iSelfTab<0);
+   sqlite3ExprCodeCopy(pParse, sqlite3ColumnExpr(pTab,pCol), regOut);
++  pParse->bClrSubtype = bClrSubtype;
+   if( (pCol->colFlags & COLFLAG_VIRTUAL)!=0
+    && (pTab->tabFlags & TF_Strict)!=0
+   ){
+@@ -120446,9 +120469,17 @@
+               sqlite3ExprCodeGeneratedColumn(pParse, pTab, pCol, iSrc);
+             }
+             pCol->colFlags &= ~(COLFLAG_BUSY|COLFLAG_NOTAVAIL);
++            if( pParse->bClrSubtype && (pCol->colFlags & COLFLAG_STORED)!=0 ){
++              sqlite3VdbeAddOp1(v, OP_ClrSubtype, iSrc);
++            }
++            /* The subtype of a VIRTUAL column is not cleared, as the same
++            ** subtype is generated when the column is read back. */
+             return iSrc;
+-          }else
++          }
+ #endif /* SQLITE_OMIT_GENERATED_COLUMNS */
++          if( pParse->bClrSubtype ){
++            sqlite3VdbeAddOp1(v, OP_ClrSubtype, iSrc);
++          }
+           if( pCol->affinity==SQLITE_AFF_REAL ){
+             sqlite3VdbeAddOp2(v, OP_SCopy, iSrc, target);
+             sqlite3VdbeAddOp1(v, OP_RealAffinity, target);
+@@ -120775,6 +120806,7 @@
+         }
+       }
+       if( pFarg ){
++        u8 bClrSubtypeSave = pParse->bClrSubtype;
+         if( constMask ){
+           r1 = pParse->nMem+1;
+           pParse->nMem += nFarg;
+@@ -120804,7 +120836,13 @@
+           }
+         }
+ 
++        if( pParse->iSelfTab<0 && (pDef->funcFlags & SQLITE_SUBTYPE)!=0 ){
++          /* This function can see the subtypes of its arguments. Ensure that
++          ** any new row values used by the arguments do not have subtypes. */
++          pParse->bClrSubtype = 1;
++        }
+         sqlite3ExprCodeExprList(pParse, pFarg, r1, 0, SQLITE_ECEL_FACTOR);
++        pParse->bClrSubtype = bClrSubtypeSave;
+       }else{
+         r1 = 0;
+       }
+@@ -145406,6 +145444,9 @@
+   if( pDest->onError!=pSrc->onError ){
+     return 0;   /* Different conflict resolution strategies */
+   }
++  if( IsPrimaryKeyIndex(pDest)!=IsPrimaryKeyIndex(pSrc) ){
++    return 0;
++  }
+   for(i=0; i<pSrc->nColumn; i++){
+     if( pSrc->aiColumn[i]!=pDest->aiColumn[i] ){
+       return 0;   /* Different columns indexed */
+@@ -169006,6 +169047,7 @@
+       }
+       if( nRhs<pOrigRhs->nExpr ){
+         ExprClearProperty(pNew, EP_Subrtn); /* See bug 2026-10-16T22:07:15Z */
++        pSelect->selFlags &= ~SF_Distinct;  /* See bug 2026-12-24T12:23:04Z */
+       }
+       sqlite3ExprListDelete(db, pOrigRhs);
+       if( pOrigLhs ){
+@@ -170510,9 +170552,13 @@
      ** index entries for which the column is null and for those for which
      ** it is not. For an ASC sort, the non-NULL entries are scanned first.
      ** For DESC, NULL entries are scanned first.
@@ -18,7 +283,7 @@ di https://github.com/sqlite/sqlite. Isinya domain publik, sama dengan SQLite. D
       && (pLoop->wsFlags & WHERE_BIGNULL_SORT)!=0
      ){
        assert( bSeekPastNull==0 && nExtraReg==0 && nBtm==0 && nTop==0 );
-@@ -179262,12 +179266,16 @@
+@@ -179262,12 +179308,16 @@
          if( isMatch && (pOrderBy->a[i].fg.sortFlags & KEYINFO_ORDER_BIGNULL) ){
            if( j==pLoop->u.btree.nEq
             && (j<nKeyCol||HasRowid(pIndex->pTable)||!IsPrimaryKeyIndex(pIndex))
@@ -36,7 +301,7 @@ di https://github.com/sqlite/sqlite. Isinya domain publik, sama dengan SQLite. D
              pLoop->wsFlags |= WHERE_BIGNULL_SORT;
            }else{
              isMatch = 0;
-@@ -183507,6 +183515,7 @@
+@@ -183507,6 +183557,7 @@
    Parse *pParse = p->pParse;
    Vdbe *v = sqlite3GetVdbe(pParse);
    Window *pWin;
@@ -44,7 +309,7 @@ di https://github.com/sqlite/sqlite. Isinya domain publik, sama dengan SQLite. D
    for(pWin=pMWin; pWin; pWin=pWin->pNextWin){
      FuncDef *pFunc = pWin->pWFunc;
      int regArg;
-@@ -183514,7 +183523,6 @@
+@@ -183514,7 +183565,6 @@
      int i;
      int addrIf = 0;
      int addrSkip = 0;
@@ -52,7 +317,7 @@ di https://github.com/sqlite/sqlite. Isinya domain publik, sama dengan SQLite. D
  
      assert( bInverse==0 || pWin->eStart!=TK_UNBOUNDED );
  
-@@ -183593,10 +183601,10 @@
+@@ -183593,10 +183643,10 @@
          sqlite3VdbeAddOp4(v, OP_CollSeq, 0,0,0, (const char*)pColl, P4_COLLSEQ);
        }
        sqlite3MayAbort(pParse);
@@ -66,7 +331,7 @@ di https://github.com/sqlite/sqlite. Isinya domain publik, sama dengan SQLite. D
          VdbeCoverage(v);
        }
        sqlite3VdbeAddOp3(v, bInverse? OP_AggInverse : OP_AggStep,
-@@ -183611,6 +183619,12 @@
+@@ -183611,6 +183661,12 @@
  
      if( addrIf ) sqlite3VdbeJumpHere(v, addrIf);
    }
@@ -79,3 +344,89 @@ di https://github.com/sqlite/sqlite. Isinya domain publik, sama dengan SQLite. D
  }
  
  /*
+@@ -205046,7 +205102,8 @@
+       default: {
+ #ifndef SQLITE_DISABLE_FTS4_DEFERRED
+         if( pCsr->pDeferred && (pExpr->bDeferred || (
+-            pExpr->iDocid==pCsr->iPrevId && pExpr->pPhrase->doclist.pList
++            pExpr->bEof==0 && pExpr->iDocid==pCsr->iPrevId
++         && pExpr->pPhrase->doclist.pList
+         ))){
+           Fts3Phrase *pPhrase = pExpr->pPhrase;
+           if( pExpr->bDeferred ){
+@@ -222240,6 +222297,34 @@
+ }
+ 
+ /*
++** When this function is called, JsonParse.zJson points to the results
++** of an sqlite3_value_text() call on parameter pArg. If pArg is itself
++** an RC string, then increment the refcount on JsonParse.zJson. Otherwise,
++** create a new RC string, populate it with a copy of JsonParse.zJson, then
++** set JsonParse.zJson to point to the new RC string.
++**
++** Return SQLITE_OK if successful, or SQLITE_NOMEM if an OOM error occurs.
++** In this case, also set the JsonParse.oom flag.
++*/
++static int jsonParseMakeRCString(JsonParse *pParse, sqlite3_value *pArg){
++  int isRCStr = sqlite3ValueIsOfClass(pArg, sqlite3RCStrUnref);
++  if( !isRCStr ){
++    char *zNew = sqlite3RCStrNew(pParse->nJson);
++    if( zNew==0 ){
++      pParse->oom = 1;
++      return SQLITE_NOMEM;
++    }
++    memcpy(zNew, pParse->zJson, pParse->nJson);
++    pParse->zJson = zNew;
++    pParse->zJson[pParse->nJson] = 0;
++  }else{
++    sqlite3RCStrRef(pParse->zJson);
++  }
++  pParse->bJsonIsRCStr = 1;
++  return SQLITE_OK;
++}
++
++/*
+ ** Generate a JsonParse object, containing valid JSONB in aBlob and nBlob,
+ ** from the SQL function argument pArg.  Return a pointer to the new
+ ** JsonParse object.
+@@ -222330,18 +222415,8 @@
+       return 0;
+     }
+   }else{
+-    int isRCStr = sqlite3ValueIsOfClass(pArg, sqlite3RCStrUnref);
+     int rc;
+-    if( !isRCStr ){
+-      char *zNew = sqlite3RCStrNew( p->nJson );
+-      if( zNew==0 ) goto json_pfa_oom;
+-      memcpy(zNew, p->zJson, p->nJson);
+-      p->zJson = zNew;
+-      p->zJson[p->nJson] = 0;
+-    }else{
+-      sqlite3RCStrRef(p->zJson);
+-    }
+-    p->bJsonIsRCStr = 1;
++    if( jsonParseMakeRCString(p, pArg) ) goto json_pfa_oom;
+     rc = jsonCacheInsert(ctx, p);
+     if( rc==SQLITE_NOMEM ) goto json_pfa_oom;
+     if( flgs & JSON_EDITABLE ){
+@@ -224168,6 +224243,9 @@
+   p->sParse.db = p->db;
+   if( jsonArgIsJsonb(argv[0], &p->sParse) ){
+     /* We have JSONB */
++    if( jsonBlobMakeEditable(&p->sParse, 0)==0 ){
++      return SQLITE_NOMEM;
++    }
+   }else{
+     p->sParse.zJson = (char*)sqlite3_value_text(argv[0]);
+     p->sParse.nJson = sqlite3_value_bytes(argv[0]);
+@@ -224175,7 +224253,9 @@
+       p->i = p->iEnd = 0;
+       return SQLITE_OK;
+     }
+-    if( jsonConvertTextToBlob(&p->sParse, 0) ){
++    if( jsonParseMakeRCString(&p->sParse, argv[0])
++     || jsonConvertTextToBlob(&p->sParse, 0)
++    ){
+       if( p->sParse.oom ){
+         return SQLITE_NOMEM;
+       }

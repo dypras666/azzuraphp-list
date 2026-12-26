@@ -10,7 +10,7 @@ rm -rf $W; mkdir -p $W/bin $W/sbin $W/tmp; ln -f $D/php $W/bin/php; ln -f $D/php
 uji() { # uji <pekerja> <folder atau berkas uji...>
   n=$1; shift; rm -f $W/hasil.txt
   # Uji yang gagal tidak mengubah kode akhirnya, jadi kode galat berarti penjalan ujinya sendiri yang mati.
-  runuser -u $U -- env -i PATH=$PATH HOME=$W TMPDIR=$W/tmp NO_INTERACTION=1 SKIP_ONLINE_TESTS=1 SKIP_PERF_SENSITIVE=1 REPORT_EXIT_STATUS=0 TEST_PHP_SRCDIR=$K TEST_PHP_EXECUTABLE=$W/bin/php \
+  runuser -u $U -- env -i PATH="$PATH" HOME=$W TMPDIR=$W/tmp NO_INTERACTION=1 SKIP_ONLINE_TESTS=1 SKIP_PERF_SENSITIVE=1 REPORT_EXIT_STATUS=0 TEST_PHP_SRCDIR=$K TEST_PHP_EXECUTABLE=$W/bin/php \
     $W/bin/php -n run-tests.php -q -j$n --set-timeout 120 -d opcache.enable_cli=1 -W $W/hasil.txt "$@" > $W/log.txt 2>&1 || { tail -20 $W/log.txt; echo "run-tests.php berhenti sebelum selesai"; exit 1; }
   sed -n "s#^\(FAILED\|BORKED\|LEAKED\)[[:space:]]*\(\# \)\{0,1\}\($K/\)\{0,1\}##p" $W/hasil.txt | sort -u > $W/gagal.txt
 }

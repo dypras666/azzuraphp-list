@@ -112,9 +112,14 @@ ganti('ext/msgpack/msgpack_pack.c', '''        FREE_HASHTABLE(*var_hash_ptr);
         zend_hash_destroy(var_keep);
         FREE_HASHTABLE(var_keep);
 ''')
-# Permintaan yang mati saat __serialize atau __sleep berjalan tidak sempat menutup daftarnya, jadi tiap permintaan mulai dari daftar kosong.
+# Permintaan yang mati saat __serialize atau __sleep berjalan tidak sempat menutup daftarnya dan mengembalikan setelan yang ditukar kelas MessagePack,
+# jadi tiap permintaan mulai dari daftar kosong dan setelan php.ini.
 ganti('ext/msgpack/msgpack.c', 'static ZEND_MSHUTDOWN_FUNCTION(msgpack) /* {{{ */ {\n', '''static ZEND_RINIT_FUNCTION(msgpack) {
     memset(&MSGPACK_G(serialize), 0, sizeof(MSGPACK_G(serialize)));
+    MSGPACK_G(error_display) = zend_ini_parse_bool(zend_ini_str(ZEND_STRL("msgpack.error_display"), 0));
+    MSGPACK_G(php_only) = zend_ini_parse_bool(zend_ini_str(ZEND_STRL("msgpack.php_only"), 0));
+    MSGPACK_G(assoc) = zend_ini_parse_bool(zend_ini_str(ZEND_STRL("msgpack.assoc"), 0));
+    MSGPACK_G(force_f32) = zend_ini_parse_bool(zend_ini_str(ZEND_STRL("msgpack.force_f32"), 0));
 
     return SUCCESS;
 }
